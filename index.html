@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#173d2b">
+<title>nano-edge-tts Test — vs Phonon 31M</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort.min.js"></script>
+<style>
+  :root {
+    --ink:#173d2b; --ink-2:#28533c; --paper:#fffdf8; --bg:#ffffff;
+    --gold:#e5a83b; --gold-soft:#faf3dd; --line:#e8e2d3; --line-soft:#f0ece1;
+    --muted:#7a847b; --text:#1d2b23; --red:#a84e38; --green:#2e7d4f;
+    --radius:18px; --shadow:0 8px 30px rgba(23,61,43,.08);
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; }
+  header { position:sticky; top:0; z-index:5; display:flex; align-items:center; gap:10px;
+    padding:10px 16px; border-bottom:1px solid var(--line-soft);
+    background:rgba(255,255,255,.92); backdrop-filter:blur(8px); }
+  .logo { height:34px; width:34px; border-radius:11px; background:var(--gold);
+    display:flex; align-items:center; justify-content:center; font-size:19px; flex:0 0 auto; }
+  .brand-text strong { display:block; font-family:Georgia,serif; font-size:17px; color:var(--ink); }
+  .brand-text span { display:block; color:var(--muted); font-size:12px; }
+  .pill { margin-left:auto; font-size:12px; font-weight:600; color:var(--ink-2);
+    padding:6px 11px; border:1px solid var(--line); border-radius:999px; background:var(--paper);
+    max-width:52vw; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .pill .dot { display:inline-block; width:7px; height:7px; border-radius:50%;
+    background:var(--gold); margin-right:6px; animation:pulse 1.4s infinite; }
+  .pill.ready .dot { background:var(--green); animation:none; }
+  .pill.error .dot { background:var(--red); animation:none; }
+  @keyframes pulse { 50% { opacity:.35; } }
+  main { max-width:760px; margin:0 auto; padding:16px 16px 90px; }
+  h1 { font-family:Georgia,serif; color:var(--ink); font-size:22px; margin:6px 0 4px; }
+  h2 { font-family:Georgia,serif; color:var(--ink); font-size:17px; margin:26px 0 8px; }
+  p, li { font-size:15px; line-height:1.55; }
+  .muted { color:var(--muted); font-size:13px; }
+  .card { background:var(--paper); border:1px solid var(--line); border-radius:var(--radius);
+    box-shadow:var(--shadow); padding:14px 16px; margin:12px 0; }
+  .card code { font-size:12.5px; word-break:break-all; }
+  .btn { display:inline-block; border:0; border-radius:999px; padding:11px 20px; font-size:15px;
+    font-weight:600; cursor:pointer; background:var(--ink); color:#fff; }
+  .btn:disabled { opacity:.45; cursor:default; }
+  .btn.ghost { background:#fff; color:var(--ink); border:1px solid var(--line); }
+  .btn.gold { background:var(--gold); color:#231a05; }
+  .btnrow { display:flex; gap:8px; flex-wrap:wrap; margin:10px 0; align-items:center; }
+  .sentence { font-family:Georgia,serif; font-size:17px; color:var(--ink); margin:2px 0 8px; }
+  .timing { font-size:13px; color:var(--ink-2); margin:8px 0 0; }
+  .timing b { color:var(--ink); }
+  .err { color:var(--red); font-size:14px; }
+  select { font-size:15px; padding:9px 12px; border:1px solid var(--line); border-radius:12px;
+    background:#fff; color:var(--text); }
+  label { font-size:14px; font-weight:600; color:var(--ink-2); }
+  audio { width:100%; margin:4px 0; }
+  .voicerow { display:flex; align-items:center; gap:8px; margin:8px 0; flex-wrap:wrap; }
+  .voicerow .vname { font-weight:700; width:110px; flex:0 0 auto; }
+  .voicerow audio { flex:1 1 200px; min-width:0; }
+  .voicerow .tag { font-size:12px; color:var(--muted); width:74px; flex:0 0 auto; }
+  table.facts { border-collapse:collapse; width:100%; font-size:14px; }
+  table.facts td { padding:5px 6px; border-bottom:1px solid var(--line-soft); vertical-align:top; }
+  table.facts td:first-child { font-weight:600; color:var(--ink-2); white-space:nowrap; }
+  footer { text-align:center; color:var(--muted); font-size:12px; padding:24px 0; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">♪</div>
+  <div class="brand-text"><strong>nano-edge-tts Test</strong><span>vs Phonon 31M · CPU/WASM only</span></div>
+  <div class="pill" id="pill"><span class="dot"></span><span id="pillText">Not loaded</span></div>
+</header>
+<main>
+  <h1>Does the 13 MB Kokoro distillate replace Phonon 31M?</h1>
+  <p><b>nano-edge-tts-standalone v2.3</b> (<a href="https://huggingface.co/drmhse/nano-edge-tts-standalone">drmhse</a>) distills Kokoro-82M into 3.27M parameters. This page runs its ONNX graphs in your browser on plain CPU/WASM — one thread, no WebGPU — so you can judge the voice itself: clarity, naturalness, and whether its known weak spots are fixed.</p>
+
+  <div class="card">
+    <table class="facts">
+      <tr><td>Version</td><td>v2.3, Apache-2.0, English only — Kokoro's 28 English voices (af_*, am_*, bf_*, bm_*)</td></tr>
+      <tr><td>Size</td><td>13 MB PyTorch weights (nano-tts.safetensors, 13,107,048 bytes). The ONNX graphs this page loads total <b>17,830,651 bytes (~17.8 MB)</b>: text_encoder 6,209,033 + text_frames 383,389 + decoder 11,238,229.</td></tr>
+      <tr><td>Quality claim</td><td>Open TTS Leaderboard English: word error <b>0.69%</b> / UTMOS <b>4.465</b>, vs Kokoro-82M 0.66% / 4.51. (Vendor's own runs.)</td></tr>
+      <tr><td>Speed claim</td><td>Real-time factor <b>0.0045</b> via ONNX Runtime on one CPU thread — 31× faster than Kokoro-82M. Measured by the author on an Apple-silicon laptop CPU, best of three, on the six sample sentences.</td></tr>
+      <tr><td>Phonon 31M</td><td>The current default. Roughly twice the disk size of this model; the question is whether this one sounds as good or better.</td></tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0">Read this first — what this test can and can't judge</h2>
+    <ul>
+      <li><b>Front end is precomputed, not ported.</b> The Python text front end (text → phonemes + part-of-speech tags) can't run in a browser as-is, so the phoneme ids, tags and voice style rows for these four sentences were computed locally with the repo's own <code>nano_frontend.py</code> and <code>voices.safetensors</code> and embedded in this page. <b>This test judges audio quality and in-browser speed — not a full front-end port.</b> A real replacement would still need the front end in the browser.</li>
+      <li><b>Breath noise and the creak curve are generated in-browser</b> with a seeded PRNG (seeds 0 and 1, same as the Python reference). Not numpy-bit-identical; it doesn't change the voice.</li>
+      <li><b>The page does not download <code>voices.safetensors</code> (14.6 MB)</b> — only the 24 precomputed style rows (one per sentence × voice) are embedded.</li>
+      <li><b>Models download fresh on every load (~17.8 MB from Hugging Face)</b> — nothing is cached except the app shell.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <div class="btnrow">
+      <button class="btn gold" id="loadBtn">Load models (~17.8 MB)</button>
+      <span class="muted" id="loadStatus">Not loaded yet.</span>
+    </div>
+    <div class="btnrow">
+      <label for="voice">Voice</label>
+      <select id="voice">
+        <option value="af_heart" selected>af_heart (female, American)</option>
+        <option value="af_bella">af_bella (female, American)</option>
+        <option value="am_michael">am_michael (male, American)</option>
+        <option value="am_fenrir">am_fenrir (male, American)</option>
+        <option value="bf_emma">bf_emma (female, British)</option>
+        <option value="bm_george">bm_george (male, British)</option>
+      </select>
+      <span class="muted">Switching voice re-synthesises from that voice's precomputed rows.</span>
+    </div>
+  </div>
+
+  <h2>Test sentences</h2>
+  <p class="muted">Sentence 2 targets the v2.1 fix (“boy”, “noise” — words the v2.0 text side used to lose). Sentence 4 targets numbers, times and currency. Each synthesis shows time to first audio and total render time.</p>
+  <div id="sentences"></div>
+
+  <h2>Reference samples (published by the author)</h2>
+  <p class="muted">Same voices, the author's own clips — A/B the live synthesis above against these. “nano” is this model; “Kokoro” is Kokoro-82M.</p>
+  <div id="refs"></div>
+
+  <div class="card">
+    <h2 style="margin-top:0">How to judge it</h2>
+    <p>Listen for: does it say “boy” and “noise” clearly in sentence 2? Are “3:30” and “$61.90” read naturally in sentence 4? Is the longer passage (sentence 3) steady or does it drift? And is it as clear as Phonon 31M at the same sentences? If it passes on the phone, it earns the swap — the front-end port is the remaining work, not a reason to reject it.</p>
+  </div>
+  <footer>nano-edge-tts-standalone v2.3 · drmhse · Apache-2.0 · test page, not affiliated with the author</footer>
+</main>
+
+<script>
+const PRECOMPUTED = {"sentences": [{"id": "s1", "text": "Hello from a very small model.", "by_voice": {"af_heart": [{"ids": [0, 50, 83, 54, 156, 31, 16, 48, 123, 138, 55, 16, 70, 16, 64, 156, 86, 123, 51, 16, 61, 55, 156, 76, 54, 16, 55, 156, 69, 46, 42, 54, 4, 0], "tags": [0, 31, 31, 31, 31, 31, 1, 13, 13, 13, 13, 1, 4, 1, 14, 14, 14, 14, 14, 1, 11, 11, 11, 11, 11, 1, 5, 5, 5, 5, 5, 5, 6, 0], "style_b64": "UJVnvrSnMD4tAyi8wEP9vVAFh75T16o89eGIvbcpI75RwYa+SwA2vumHuzwxGBe+W+aqPkmuUj4Ewpc+SIykvoFtyL1IhlW95h6pPbECXr4phmG+Y6VGvouimDzRsA09gF+gu6jRWz6caIK+xqMYPoHYRj0TuIc9G9QpPmuS5b0MpVU9oddZvfNl3r1g/mg+bfEevjeDYb4G2w8+U7BHPvmLh72rjZg7HZHQvBMcTT6TS7K97yutvRdz5TygeWo9aD6xvaDTBD64ze89F1Z/PYGxWz6AN2Q+5ICdvCFagT6fQmM+IBuevZPzwbyr9Fi98/hsPuV9I75VQGi+tYpWPFpdhj0pC0c+1a0tPMNQOD1Y0r49FR59ugM0AD5baJE9bw6CPnjSRr74Erq9U38zvmjmSr6AYGU+t3JVPv2Njb0p8cc9AxVePdT3ML4ouDA+ffouPg1luryAnHm9EAQavpjQf74Nsj6+JdM2Pr6ojL2l5CG9lSc9PVj+gr4k1CK+O84KPSPfvL1Ita+9Rz49vW0kob3NV/e9lH3nPVs/5r1A3Do9vY5LPpD3uDyn5Vo+sdcTPlF9dL7V2t67YC01PT1epz1/To+9aFXPPJXOULsv6/K9g7FAvYvCVbu36aW9E1iTvZxXvjxFkP69w28hPR0jjrsMrGO9J8ASvYifRr6HAYA7u8ddPjkYCz/luwA+XGfZvfHuST6fmjM+cNgOPjhOT76DYDS+JUsPvL4hqL2MEbY9w/TIvGVyRbyoN1y+ETQbPiQttj1sUXO+6CfpvXZXgj7Fu3Y9WN8PPr2HwTx0F1i8OMEwPvqpAD0g4u475p4gvl3X7z6zsUY+8/c9vAGlZD7bLlY+9eCDvHlq0z7rE4Q+DdKTPs5HiT5waR8+62Y8PgSG/b39raQ9QE7OPr2wXr6Ztps+APEUvii45b77RBm9J6phPvejvD2YFkG+AY2LPtvrKj7BnzA+FMcVPsBC+z4xREe+MHsEvlfaXb4Jiuy9vxpJvo2GNDsz/wg+rcJMPgElkT7om1E9jzvTvftv4L1tsAY+iCynvYuANL2reZ+65xfSvtGmpL63LES+Fcq1PrlD5j0bHgw+T3MdPuXnDj0Qo1y+60uNPQgXrr3Yv+88w7wyvUMgVT6g1ra7H9jUPB/7k75F4ge//xerPimkez2tIjA+xInsvl204b0zrIO9yEn7vU06870jAvS9S4BxPKD4bT43kec+04Z9vTtMjb411Lw+0+fdvU3vur4gDW69S0eivneB5T0B5M899STxvWTrQz5gVnI+MDyrPjXkQ77nf0k8vYmqvGCz1T77kjO+R+t+vdNsIr5Tz1E+Cc5RviRUV74Hi/C9jcKZPQ=="}], "af_bella": [{"ids": [0, 50, 83, 54, 156, 31, 16, 48, 123, 138, 55, 16, 70, 16, 64, 156, 86, 123, 51, 16, 61, 55, 156, 76, 54, 16, 55, 156, 69, 46, 42, 54, 4, 0], "tags": [0, 31, 31, 31, 31, 31, 1, 13, 13, 13, 13, 1, 4, 1, 14, 14, 14, 14, 14, 1, 11, 11, 11, 11, 11, 1, 5, 5, 5, 5, 5, 5, 6, 0], "style_b64": "B3mAvmyICT4Esgi+QZ7UPcSXkL4F5b08oIHXvcy1Qr4eRiW+9tM0vu1YBLzzBAy+aJnyPfwptz5JSOI+PgOavtAyaj0ZifO9KzctPgRnyr7qKbS+Uq4bvocjCz6aBIs9nYNSPWV3cT7bh4G+QhhNPpskrT0u1CA+pDnLPVzXcL5Uq4S77fMDvkJvmTyog2o+ARQcvi/evj0dvdI9J8JAPmKXa73P5Ee+wbUfvWOiPD36Vya7+kU2vVi65T1GLLE7rM5gPeq+UD5M/Io9rqChvJIojz5cGT+9EaWDPTW6JT46pu09NtzFvBQhVbzFeyQ9pP5MPuBDKb69Jbe9tJAEvlV/jD0J6y8+vsjHvTAXXz7ZHgE9JQwGPGUW9D2g1L891SiJPkhcm77xeh2+rXMqvgjb/7kBA1o+wx0WPfwiEL7ncwA9ttejPUvs5L3NWc88tzk0O1KCij6BIo2+wkw6viLb9b3CmRq+xAvTPathm75qASw+DCWiOyqsG74uGRS8EVU2vQpXDbxPBCG91pOlvUH3wb1n5ju+GFl0PbbfuL3c0s49uNC1PrzgKD5Y2Uc+8WcCPrZDUL7rgIi9eY36PEtWMz4fyjW+DBnCvXuCyj1wgOW8fO0bvWhwiTxJoA+9ELsfvpRvWz5rYCG+Sk7mPWhC6r0MGVK+Mr82PsHFq772Vx6+jiGgPgrm1D51ET8+0TUNvc0G0j0YQxQ+Nk1nPqubO77hWQi+bGP2PVZcO749rzC9VNlSO4ZZib2kJK2+viDdPV1QkD4ArCq+LiRzvkU9DT2R24w9J7B5PfYJNT7XYAs9lu8vPmys/71VYhy+E8ohvnLAij4epYY+gOBAvWQ2iD6TnJc+k3ESPqPOjz5Yg6k+EXPJPpzIAj4t8EC8ey2aPE6wj776I6m9x25nPlZxgb7O05U+/xeOvjDNAb9Aksu9KngPPumeej7miKS+YubfPj5MEz4+HS8+PBgLPQlCxT5q4OK9yFkSPr0Zsb4QVoK+A5RuvhZXZjyZQmQ+khlLPaVlEj+RLpk9HL8gvkwkQ72px9M+lx1wPIM5GT5HURS+1yL0vislvL5DVv+9udjjPicRZLzt4kk+Yp6WPiVSFL76uxu+Z7S3PN6FnLwhOJO9OK4qPea9sT2oT1S++mAPvLzAqL5T4rq+W82kPlLRFr0gGmY+4gURv1/hRL6uP0a+CuqtPRERKb28YXK+5pVUPSTVa72u+J8+QIISPj4HLL67hOQ+rkh+PYIaxr66Z0E+SA7SvrT4Sb2Zyz0+o39XvaMGoT4NBXw+B84BPwxdwr1Qh4o9q3C1vtOq+z4qf4O+z+zmvbDHtb7OOoE+RuIVvg9myr5nxDC+cxYNPg=="}], "am_michael": [{"ids": [0, 50, 83, 54, 156, 31, 16, 48, 123, 138, 55, 16, 70, 16, 64, 156, 86, 123, 51, 16, 61, 55, 156, 76, 54, 16, 55, 156, 69, 46, 42, 54, 4, 0], "tags": [0, 31, 31, 31, 31, 31, 1, 13, 13, 13, 13, 1, 4, 1, 14, 14, 14, 14, 14, 1, 11, 11, 11, 11, 11, 1, 5, 5, 5, 5, 5, 5, 6, 0], "style_b64": "cS9RvjqpMD7KZOG9Qp1Bvq0MpL7uqSi+Pj2ovbGaX743xQc+R/RcPVR1Nb4AjjC+59rsPm75pD4Ac5I+J0OFvXB4bD1Ey2y+WuOLvcCMDb7pM2O+HNyJPsPd1byHx0Y9vPFCPhVSTT4XeqO+WzMhvZS5hzxmUtI9CwWfPskhBz5dOM69B+WcvXMruD1sDIs+HfdZvqqqyD0sbIM9AWTJO1F3/TxMOzy9mW20vMS+oz4c+Am9u9E9vmqMRL71GaU9rZwOPam0nD75zqq9gh0zvS5kpz62O209aP3OvSayBL53vT0+LRmnvT0u0r1Ax0m+qUyBPeFv6b2eah69aKAnPbASij6migi+F1A5PkGNCD7LsYQ+TBbJvE0z9bxHjpC+l1vcPUMvZ74tj5I7P3+mvmmjtr39BMw+eFuLPqoQVDxY3es9ColdPhunL74TT6Q+s4wJPh74fD5NkkC+UHN1vgD/y77HnDc7GqDsuNqfTL5h39I9OmaTPZ7J5L0OdBk9KCMxPeNsAT5koC4+LMQKPXVUJL7Gzq6+Uhs5PcFjxTzTJmS8LPrXPcZwT739z70+FBUYPi6Okz3Ln0c+/YvsPf2NYD3BtJI8XbiuvkipDj67nl69kN/yvXU7sD2VJQ88WJf+vWP+pj6omRu6h+VaPttPGz3U75y9Eqgru6SQaL7b7xq+Sx+gPr+Fyrw7gl8+EVB3vqV4Gr5d+Ik+8m9BPP3RVL698Ei+BRZGPmvTi76lcR8+lTtfPbOovz1T54I97XW7vGK8jz5EnzS9VugFPld2Wz4GK0E9BF5ZPogeXz1hgKC9ypTHPUz9Rb7W2wS+z18KvRvcFz69y1g+bgsEvpa0xT3Qi949WH10PuI45D45yKQ++7+2vUoaHD5Wlfi9W/tZvhmwV74EwqM+AoXxPjWrxL5VKB4+AbxkvrQx4r7BID++7jNEPuy5ND5vZaa+adjjPhI2Bz4u2F07WiVsvu/E3D6NhL2+euhRPvPhqb7o89q9okfIvpAatTxoZgC+nKmMuoXisT4bsgY+TNqBvqDyNz4UcVw9Awr5PJQMcz6KedS9ci+ovnopvr0Dx6+9tiKWPpWJLT5Fzew9R3grPmLFb758Gc49qvbfPd24J76Wza29zBmQPoQNgTv0Ioa+yWK9u734p74N+n6+o7EEP6YNIj2RAG8+UHanvmQkA74tcTm+3uYLPRoxgD56RSK+r+e2vW4/Gb1saZk+i0ZGPvqTjL7kKP89pVzavNDJiL70iNI8CgVavqR2bT4YCG0+mlNovmp+az4AsU6+kFciPM//Vb47HQi+a/Z5vs/03T7RsnK+k3FPvr7Aqb5uv7k9mECfvc6vc712X/I9AxyPPg=="}], "am_fenrir": [{"ids": [0, 50, 83, 54, 156, 31, 16, 48, 123, 138, 55, 16, 70, 16, 64, 156, 86, 123, 51, 16, 61, 55, 156, 76, 54, 16, 55, 156, 69, 46, 42, 54, 4, 0], "tags": [0, 31, 31, 31, 31, 31, 1, 13, 13, 13, 13, 1, 4, 1, 14, 14, 14, 14, 14, 1, 11, 11, 11, 11, 11, 1, 5, 5, 5, 5, 5, 5, 6, 0], "style_b64": "RcrXvEMdlT5jrUk9dPVeOgcLc76A18Y9ncuxvRCTy73qeVu+xtvmvP6ruj36LAu+scG8Phe5+j3Qztk9SOT1vW0YETwCeec8UwqSPZh59L2wA8i+veGfvY7gd776OPo9wfRLvLJOiTzOvkm+7UzAPeK5xrxg32I+s621PuNN7b1hkIM8F+jDvBh25T1idJs+DXVXvknWeL7tPwO9MPJ5PDbdPr3Labg9CrUBPm53fj7QNX6+cLgnvgrt2D1HnRI+LHQqve0rlT7AwxE+pGq9vJFaHD5KJ2s8NIuYvKyYYr1GiUk+1Pycvu6D5b0m9Gg9MWmRPrNDDr4MEIe+d8/Hvc888jz2QuW8HQfAPWreAD5ksAY+VgbzPXY2vb01Z6q+1iBgPh+pZL4PPDm+kSs2vXrIxD0VAAk9kokuPXnyJ76mSbU9mLgoPhF7Ab5ulVU+e+vsPSaNbr4ui9+9EiMIvikI477FBKk9vobOPqnrl7tDnrq98uNEPjKrXb49Kra9cMzevdV8mL0vRb69A9cPvqAyPb6AsCQ9QBB9PUwegj2qBju9R3zRvbaSEb50uBg+dTu5vDWYGL4WVC4+LMq5PYEW9D0Rqzk9WI6VvkV9RD7D5AC+oyD3Oxxdmr088l4+mv0BvVEP7j22uY29aOiPuzSq0zw1Ppi+3oP6vL/z9LvLjQ0+D2KZPVaQoT5VHPY+QC/GvtkblT3H0gM9jmSFPnbIT77k7ng9r6+aPKCsb77PswQ+2XAmvhCbhT4oplY+xOKMPidQAj6FOY6+Zc9TPQS/AD/ZSU6+vTSBPo5nHr4ITwq+nEOsPQaOIbwvEkC8Nq+ivOTPGj80Zpc+p+LQPYOz9L3tv6o+t6CCvXWpoz6sNoM+RL4LPvBiej48dIc+/mcgvOiaxz2uWS4+ywILP8St972n7Gs+nW21vSZNGr+2Iq2+MyxkPOXtvbyNzoq+ABa/Pts/YD7S07I9hlwsPUVMOD9MY+O9eElTvg6+lL4Pzx6+4uo4vvFsTz6R52i+9uDQPurY/T6UUzs9YZ3Evmuehrwg1w6+KjDEO1UyK74DGAk+Ud8ev7u03r07pXm+Zm+3PgqxwD4TIrs9yRmEPkUfNL7ZvGU9MaGHvD1ui769iCC+ifkVPhTRFj4yGms7slCwvTn6bL6Jexe/vnXTPlzJjDyijcM8EKqbvuVwp752+y++Mxi8vQXOgz6o9qs9U5b9vUpGpT4LB50+HEeHvXEv1b4RhSw+Tq/MPHD9M7+MaN08xQPKvoC7xj7Iboa9x068vjo9eD74ohE+Y7htPdCxZr0Cy5w9lmMnvrAHzz6iFkC+DPsEvma4lLz4bbG96PaIvS+Qqz7S1YA+TOprPg=="}], "bf_emma": [{"ids": [0, 50, 83, 54, 156, 33, 16, 48, 123, 71, 55, 16, 70, 16, 64, 156, 86, 123, 51, 16, 61, 55, 156, 76, 158, 54, 16, 55, 156, 71, 46, 42, 54, 4, 0], "tags": [0, 31, 31, 31, 31, 31, 1, 13, 13, 13, 13, 1, 4, 1, 14, 14, 14, 14, 14, 1, 11, 11, 11, 11, 11, 11, 1, 5, 5, 5, 5, 5, 5, 6, 0], "style_b64": "vPU4vnxWQT4Q5qG9sKjsvGCMjb2tjpA8Qq/1vEolA77LKA++61W7Pdpwb70pkm07KG3NPdTqLT5z0XA+K/65vqmrzLyAr0q+cty8POa0Vr66IGi+hGrausnvqb3qI4c95M7YOzzdFT4W2R+++7z6PUK8KT7zVz4+7EmbPi1nFL5/LFg9g/ibPauW4L1ulJ88ORcqvpphkj0OMCA+/rLAPVkGhTwyuvK87U3lvblHjj5ujLq9KSwbvhLqCz3und49wXSIPoyJCD4se488cSQVvrT97j0YLDo+8cDMPPPpTT63iiQ+mst9vcO6cL4mopo9PrDJPjFYWb2xToO+2hgXvlW7jT4cAdC9SCUfPuW4Kj6HBxw9t81lvRvZL7ypPbY8K6hSPRv2grxTYYm9Ptq8veil1720SmS+3qYSPgj5VL4Nbf49QBtDvM9GBbx4UZ09tQJMPukXTT2eM8+9awYTvrIInL4HXdG9ziaWvd2JYL08x3O+xpnWPZR25jutJqW9FJnovU80Nb3nIfK9ExThuoty9r1l4wU93sxmvHMhw73+sL89c6tjPuazwT1CleQ9j2euPmAbk734M5q8IGbrPcyO6j1JeTq+Ym8Gvlzkkz5VHQq+8eQ/vir15b0b77M+6M9/vRsaNz60fW888phWPaDX1L2AFrK9SrxmPhAkmL4Ki+A95Pf5PQGJFz7wmRc+m1oPvvHRaT4Aq568ztL/OyF8sL5kZKE95UEQvoztCD2Edao9paYPvp7etz3bM5a9YJVrvCiLxDxx+AA+Ubh1vvV0gzzy2Au+VKJLPgAJPz2vOMg9VhcjPcVO77yFq0e+QrazvVVGmT5MPR4+nyQyvqzCErxJLyQ+vit3vlhCgT2kB4Q+3DNoPf9Q9z3alb07Qk/3OyeO7D0CihC9LVmvPj5xrr5+wEy9Hfx7vfA2674RBSa+xI5FvTuFFj43fre+Hx0pPqZxJT5q3do9/UohvrUkyz4SSSi+tDhHvifuzL2OH+k9pbZGvqmrlb2gE1s8ios5PYs6zz7qb5c80sXDvC8qpD1qCYu9fvMuPnph7bwn3qI+qG3YvtIFkL6ZBSg8ERNhPgN6ZL3ZUTg+JzAjvpWmgr69B0Q+f9wBPgD84bbrUXq+1n7iPaDB8rx0shK+Y5fwvQ0JH75Tywa++Fo1PeiLPz7mITo+duVxvlzXr70WKWS+7wiUPP9Tlr1mAL+9WoyhvRKczD0YovY9uI45vfKqUb4nBrk+3wBNPoJ3pr5ZvT4+kguFvrjQIz239kE+Mv81vjyLYz4ieZo+RnBjPrCcHr6bXyK8E+Jbvjmvqz4h6rE71mxqvsi5Ar70ApQ941iDu/nw8b2DLIA+QYQzvg=="}], "bm_george": [{"ids": [0, 50, 83, 54, 156, 33, 16, 48, 123, 71, 55, 16, 70, 16, 64, 156, 86, 123, 51, 16, 61, 55, 156, 76, 158, 54, 16, 55, 156, 71, 46, 42, 54, 4, 0], "tags": [0, 31, 31, 31, 31, 31, 1, 13, 13, 13, 13, 1, 4, 1, 14, 14, 14, 14, 14, 1, 11, 11, 11, 11, 11, 11, 1, 5, 5, 5, 5, 5, 5, 6, 0], "style_b64": "HEpOvoW6kT2vOpC+llmnPgrmm77VKLU+nGJFu4Uaab7799A+UNJyPvDcgL5YgdO+os/fPl5qAz/PXpQ+ZMDEvXpI3bwedRK+lWwqPqnToL7qkEY96utlPgbHDT7Ocq49ZEIdPsznvzwyGKO9kgGxPU5PJz63At8+SqvKPjT2dD5L42o+s+6gPQcshjwwtoe+oyGOPdO+szx+0+i9tstVPa6HLb7okAo+OOFtvrevHT0muYa+UZJjvmwpbz4sWbw7jvi0viJ9wTyoq3Q9n5G7vkCHNj2S+yQ+LzkGPj62er2SaYE+xQCoPQBpUL1tXpY+qBcovMdXAD3w99C+7akyvttWsT3bT1C+oryFvC1qDj6aXYM9Aj4ivqyAdL5IQxG+n4M0PjewFL4XwZG+rhcDPiFssz5BteK8CgyLvYsICL7hJgM/ALSVPgbCFb8pB6k+LgGQPbAYnT7pGIa+h/5evolqCD7WLpq8bae7vaBvOr6MtM88I7wCvsXeDL6S4lK7879DPnEDBL1SWSY+21vXvRyRNb3aPpa+5T0Jvl1edr1LNF0+h64sPuJChT5vx2++VDILvqi4nz56OxA9iq6oPujRoT3/oJ8+5iYRvv7lPz7QJZq+W2KEvg4ZLL2gvxQ9UVCePcrfzT6XA9K9e7rIPvdICr5B9Om9jQEdPqCFmb7cR2Q9GosUPuRJ5jwESKY+5ESmviFCo7uhihM+S8qcvbC1jr7Tkkg+oPbSuvoEbb7c0A8/7TiUPZXgLT2+ezE7x1cyPaZzM75aLhM+yw5Uvd6GgT7RsPa9TVEFvpDCn73K1yW8Udo4PFv0Gb0UXfM8c+o2vp+yrT5aMSK7UgKBvc1uBD7BCcm9dWjoPbMagjx1P+Y9mc0DPqb8cj62pWA9cV3BvXENFj5jajG+9BU9Poame76gWmy9Vno8vmNp1b4YpAe+EdGRPfJp6rux0qW+lrEGPuOHBD7zIp89jqjBvfxhET8N3GG+9TJMvbNeLr4Gy548TV7SvsmDyz5hizK+lWq4PjAt4j7CtRs+cKDcvZJqV72Xibo9jctMPNJtMr5wjfg9lfuOvn3Xsr1KvZ69dflRPuhBYT2VnoQ9KnFaPXcDAr6cY9g9Y8CrvdfFnz5+ooG9hGc5PegTsT1O/E2+MDRXPRSKFb7qIVe+Etx9PkgqkD7WzHQ+Kl9LvhNmPb1r1he9NEaZvGRhmL1sM9k9Bpt+vuPJ5j5uDUU+fqXyPfmslr4W/dy8Dt94PWBChL7H6dc9A7qzvlflcj5RGxy9VLoSPYfWdD2UMzS9h3LgPb4aer6RnEy+ZO7WvTSu2z7zLwK+p1xWvMDXjz33h6G87LMwPCzAar00UGY+RjGDOQ=="}]}}, {"id": "s2", "text": "Did the boy make any noise in the garden?", "by_voice": {"af_heart": [{"ids": [0, 46, 156, 102, 46, 16, 81, 83, 16, 44, 156, 41, 16, 55, 157, 24, 53, 16, 156, 86, 56, 51, 16, 56, 156, 41, 68, 16, 102, 56, 16, 81, 83, 16, 92, 156, 69, 123, 46, 83, 56, 6, 0], "tags": [0, 8, 8, 8, 8, 1, 4, 4, 1, 5, 5, 5, 1, 12, 12, 12, 12, 1, 4, 4, 4, 4, 1, 5, 5, 5, 5, 1, 13, 13, 1, 4, 4, 1, 5, 5, 5, 5, 5, 5, 5, 6, 0], "style_b64": "vYVlvn0WKj4Xwki8JHb9vS3/ir4dFtk8zAt8vePTH75hw4W+TfMqvmeMtTzPngu+p1KlPjezTT7gqJQ+962fvjy41L1T0V+9466qPc0FYL77MFm+3dhEvhwGkTzT1D09RWwLvFX6QD6Tw32+UgEcPqkjQj0LkV49cBMbPpt30r07SzM9S5Y/vT0j8r2X7V4+Fa0hvp/XYb6nIRE+Kcg8PnnMeL1IbZY84KMDvdxMOz5vnL2915i4vROFDD18OoY9ISGgveQN7z3o7vM9IMF7PXWbVD6LMnc+QbKWvDuZfz5gqGM+LK2cvY2mwrzgyFO9/VF0PvzKIb4MZV++4LWFPCglkD1Njjg+a7lGPCvzMj2XHro9CImVvEDS9z03rpQ94E19PrkkNb6TaLG95SA3vivNUb6IbGM+YBZaPhRqjr1dU8o9WaNKPfMfJ758Cjc+LdMoPvvHv7vd8Uu9lEIfvk2Og77D5Dy+hF06PmE2jL2xMDm9tOY7PXPqdr67FCK+J08KPYwdrb07FM69Q2E5vfO3kr1LB+69I2zqPVut3r0E5Rw9uJRRPmt4fzyob14+hDoWPsDYa75g70m8oXM+PT0JqD2I16W9LO8FPf/pIrzRXwa+r7BavbWs7ru4/bC9Mq2DvWB7xDzLlAu+uBDwPBjnkbwTak29yIkjvUtXT7417Sm8PAZSPrVU6j41rOE9iMzYvUiKWj7hNR0+vIbhPSjCRr7JLTC+cMdKvVtVnr29ibQ9cCS9vLvMQr2Qb0++b3v+PemlqT0XlDu+ncDvvbCxZT6zd1Y92QgNPlSiBT0nYd+8fa0UPmWawjx0GLA8E2sOvvhP3j4wfBQ+ayS8unuURD5Ur08+myItvRlIvj4A3Hw+qIl8PqAxfT5gkw8+5UgxPr2DBL49m1w9cI2yPgUCZL5hEY0+LRTSvWPKxr4x7+G8o6taPg8e0T039y6+4BNtPt4pED5l0DQ+kQvcPYfk3T7E+02+L+oGvqBgLL4hyq29ILA9vgNEOjzD9BI+uBJXPtRvfj65pFk9E7hnvQTT071wntc95aTFvSU1Pr2gByY84xy/vhEspL7HaC++LpeVPhO4yD1I5PY9lVfUPVwYFD0NOT2+RLucPfP+Ur37W8M8qcDHvPw6LT74g4W8VccCuoR6gr7YNvK+Q4qSPq/EjD08yx8+2JnWvj9Kx71TSB+9bE/wveDv6L0DfwO+AHDxu4Byaj6l3dI+X1GEvaSSgb5Fobc+g1G6veApp75tF3e9BQeUvqUb9z2OlKk9DNvpvbgGOT7MTVs+zQyXPiCxTb6jbpm8gO9Qu521zT7Plyi+cUhwvVHaK76TVkk+IcBfvityYr6IZ729zEOwPQ=="}], "af_bella": [{"ids": [0, 46, 156, 102, 46, 16, 81, 83, 16, 44, 156, 41, 16, 55, 157, 24, 53, 16, 156, 86, 56, 51, 16, 56, 156, 41, 68, 16, 102, 56, 16, 81, 83, 16, 92, 156, 69, 123, 46, 83, 56, 6, 0], "tags": [0, 8, 8, 8, 8, 1, 4, 4, 1, 5, 5, 5, 1, 12, 12, 12, 12, 1, 4, 4, 4, 4, 1, 5, 5, 5, 5, 1, 13, 13, 1, 4, 4, 1, 5, 5, 5, 5, 5, 5, 5, 6, 0], "style_b64": "G4V4vntdAT6xbwC+N13bPeQ3k76agPY8NJLLveL2PL5HryC+wUQhvno8G7y1ffq9QQDUPeMptD44Pdw+L4eVvjEXSj1la/695t0tPi8YyL4DrrG+LSQTvj5wCT4P1LE9m2pLPY+0SD5pEHe+KlhSPluRqz3ivRE+uOCwPb7BZL4IpoS8aYn2vY8N+Lt4kl4+isogvj45tz2Cvts9Xe0sPiQzUL2rei++euYiveoSVjzk1fq7WDhmverDAD6cUmc8DkKIPQw1Pz64HYg9/lvUvOJ8iT7tMWm8W6uFPTYdKD54gOo9vUywvAmlUbxhcyo9artbPoZZJ74XIp29bJYBvpPYlD1IcSA+HuPHvSJtXD5E4+M8CeaJvG+d2j0l8rs9wZuFPuWekb7KLRi+beMsvhnaTryh9E4+AG8xPTxaFb6eJhM9hmOUPefJvb2PeBY9X5YGvJ/9jz7p6Ie+K6g7vozxCL54Uxy+BhThPcfmlr5S+CY+jHAzPOTpCb5fU/e7oYI2vbQ2fTruUoW9ym2kvU76qr3N/TC+8CeBPQwMt71wtbE9fze4PmpdGD6KfUo+a5v4PcRRRr6r9om9uLcbPU64Mj611T6+nSKmvQfhvj3w2jK92kdBvQaehzz9txG9WoAWvuHuWT78tjG++da6PUuqCL4TC02+QLQtPpqnsb4JiiK+GvGQPo7zoz53cDQ+6c4UvcuBCj4TpOg984BCPuEZLb5nsAK+qO5sPXDNJ752m8W8WK/QO/SNw72pi5++m2yjPbDLgz7AKdC9cIhbvp2rujzE8oA9a0tnPaJWOD7UQpQ8HOwIPjtP/r2hSBG+C0zevYn9hT6GFk0+wGgwvXx6Yz6zQI8+12PKPT6AgT63ppQ+v/ioPlAf9D13w1O8p9gHPRydhr6M0su9/XshPvPEgr7l1oM+2yt1vjkw376uhb+9vnMRPl2Ccj5aEpq+bYq6Pmrg5D0ZBzQ+4WJTPA8tqz4IPOq95NrwPb88k77i92O+K4tdvjXpzzw5eXs+XwOOPXdUCD+r8c89FgDLvdfqHr3rDLo+quq8vACPAz73Nue9ctXgvq0isb4OHwK+vN+3PsJODb0kgjs+zCNxPujwA75PKAC+SjwAPSTN9TumEIi9aGZvPQXuVj2Iw0S+HHsOvSnFjb4iAJ6+fpeCPpp5lLyUvlg+eJsEv5taPb7oGS6+ceGMPeaQar1rh3y+TmOvPO40OL3jeI0+/hz2PV14HL4nBds+y8mpPf+KvL7BICw+CZTBvoZJ3rwCJB0+ogVLvaxPlT7FYG0+TGHjPi1W3b2UmtA8ggSovtxn6j51Eni+4ILFvRWDqL5/hnI+LT8lviz+x75Mv/m9OxMZPg=="}], "am_michael": [{"ids": [0, 46, 156, 102, 46, 16, 81, 83, 16, 44, 156, 41, 16, 55, 157, 24, 53, 16, 156, 86, 56, 51, 16, 56, 156, 41, 68, 16, 102, 56, 16, 81, 83, 16, 92, 156, 69, 123, 46, 83, 56, 6, 0], "tags": [0, 8, 8, 8, 8, 1, 4, 4, 1, 5, 5, 5, 1, 12, 12, 12, 12, 1, 4, 4, 4, 4, 1, 5, 5, 5, 5, 1, 13, 13, 1, 4, 4, 1, 5, 5, 5, 5, 5, 5, 5, 6, 0], "style_b64": "xLdKvvEIMD4gbdq98s1Gvsuhqb6vrCe+9Eyeve/MXb6xNg8+HFWFPTuDM744+CO+QEzpPljtoz4Y/ZA+d0hqvR+XXD3vUG2+sIeLvdJGCr5L1le+faWKPkpSAb2+LIA9iQ5BPvKbOz494Z++Kh8tvcI8Kzxyubg9y0OePvahFj61Ht69puCYvby9pj3pzYU+iAZcvlRzyz3inXk9K/P7u9ALFD0KVQS92iLXvMghmz7Anxy9ViBBvupTRL6I06w9vlw7Pazulj7qsqy9Qp5AvSUKpT7+Gp49UGLavd0DB74Cszs+99SovY3M0r3Prki+VHKTPaRt3r0Woga9vsU3PXrDiz5d0xq+njg5PlepCD4Mv4M+6FAfvXT1E73WvY6+X8HdPfAwUr7qlDk8nmKoviIuvL0LzMw+A6mOPlEaWTzcP/U9SCddPs8jIr6fRao+ifMEPmuDiz7UhTe+dTN7vnai0L6Fsj87yP5hutmRTr5d79A97lySPd9Y1b1zZhU9wTcuPbuiCz4yVR4+3twSPdBVG74OVq2+falTPdfRxTzV+sq8rWjePeJuXr0ImMU+JTQZPpHUoz0FUzw+cNTjPVVsZj1NqUo8QpmpvphfCT5e14q91nH6vTuEpD2/47A7oVP8vQ7bpj6+0zm85UdTPgPnqTwPX5m9HKY9vBB2b74OyRi+rxCaPgeVT72azk4+Kfpuvg7mIL6DJIA+qCpiPJRxQr6mh0y+3sMmPmE3er4Whi0+LO+APSAvhD0b/Wc9KrB5vdMHlj7aioO8Vkn+PS7cTT5+mUo9z9hAPmq8jj1sWca9ngdvPVTnRr7JDwK+c5b1vMAB2T3DUTo+eNHavRSFsT2CN7897bM8PlQj0T6e0Zg+kN26vaBIIj4N/Om9AlhWvppPP77fupg+JGDWPj7yxL68PgQ+AIhUvqMm2b7Osjm+WIQ0Pne8Mz5wUaW+B0XLPnjC/z24tgG8gUxhvpQlxj6Eor++njNKPvDEjb5K3ZC9dlu2vrSUJDzwJQG+dXy9u1Byoz6aESE+g7JYviTZND4U7Ac9HAwEOw+JVj6JvMG9+QSjvtimm73jTrG9BS94PsgDGz4r3KI97i/kPVtqW74U6sQ903sBPqexCL6NMoy9FXaKPgjg0rvCS3i+22OlvEzUkb77PGG+Gn7xPo/Liz1EV2Y+y9mYvkz07r2Upie+mqwKPYX3ZD7aXxq+HvuyvftIfLwtvZY+vsw+PtZwjb5g9uc9f3jSvGxjfb5vbMk7PLkzviyrYD6Xxlg+MTJavkj+bD6dBlW+N4ARvHsNYL7CixK+z7ptvtQa1D4RrWW+CeJQvvwhrL7ZNKU9Qg3ivYQlqb0BsgM++wCMPg=="}], "am_fenrir": [{"ids": [0, 46, 156, 102, 46, 16, 81, 83, 16, 44, 156, 41, 16, 55, 157, 24, 53, 16, 156, 86, 56, 51, 16, 56, 156, 41, 68, 16, 102, 56, 16, 81, 83, 16, 92, 156, 69, 123, 46, 83, 56, 6, 0], "tags": [0, 8, 8, 8, 8, 1, 4, 4, 1, 5, 5, 5, 1, 12, 12, 12, 12, 1, 4, 4, 4, 4, 1, 5, 5, 5, 5, 1, 13, 13, 1, 4, 4, 1, 5, 5, 5, 5, 5, 5, 5, 6, 0], "style_b64": "Yd61vII6jz7VOj092uzQu54Rgr5KBeo9K52fvRC6yL2ZC1O+H2cVvDCFxz0em9K9b8qxPuur4j2KdtI96HrKvRYPnbpfBdA8qDSaPeOl6b0wE8G+ODGLvbtGgL5cZhQ+lRfKvHNg+bwZNz++1ZzDPfzZGr1hwkM+ch2yPqIdyr2V84y6qCCrvFnAxT1ZmJA+vCBcvrIZd77/Zwu9tOYzvOiq6rxL1vE9wqzzPQ4uZT4zh4e+onMwvn5v7z3ohyQ+17/TvFI0jj5qRxs+IRsgvFoGDz7GSTM9rpPJvH0FZ73pC0g+gv2dvkpI7L2nIYw9Y12WPnXxA76PsIO+oky7vTsB9TzdvH+9wIjMPZI1DD556Ao+mfu4PZKz571wxZ++MNBOPkN/Q76AFi6+RlAdvQyEqT1ehCQ9yMMnPWDCKL7dYr89fPYfPli0270l814+Qj3bPSEhRb65nbO9ALYQvkV75r4ri7U9GBnTPmDXM7yc19W9spI8PuHVPL6iF5a9qPrqvU7Thr3Pjvi94qsNvuPSMr5wXzs9HzFVPSqShT1CYmW90rPFvcpFG74ebDI+3QewvMeLDL7hFSc+gBS1PZEvAj5PMjk8TJyPvhlPLD7fJh2+FdsHO/xzwb2kTk4+5we5vB9qDT6idqu9qanJvLAz8Tr4dJK+DF4qvd6Bn7zgurw99lq8PVKiRT53htA+L8u/vntYvD1qFoQ7uNgsPuPwNb6gYiY9haYivLoiXr4ChQs+4fbjvfgQXT59WCE+8c5XPrs39j0Elgy+rTAQPfW41j4+iDm+CmQ6PkRrmb0h2M29TDs9PZHQebwaOFW8f7QQPFWMAT/ysWM+wgGJPSC5Er7pgJU+Q/36veaimT5zcj8+SV2lPRjqcD4xOII+8E61vLay6z0vjhk+YXraPlRJNr4gtz4+aDr9vO0rAr+QRJ2+j3cCPSSkxjzg03i+g6yAPtvuMz6SRZs95tN5PTxMHj/T4Aa+401ivr3UR744kJm9HVYEvieAOj4gRkS+jai5PjD85D4vAJA926eTvpj5Qbxp8e+9w3l5vHTr7L22owk+8uYHvz6tfL1CmEK+WWVjPvDUnT4IQqs98ulBPlrEE77FQos9SgypOwUgPL4CBTq+IypAPlBdzT2Cw1c8gAbnvQOhZL627tq+QvarPkXqxD3Aap49FDpxvv94lr4JmBG+Ml2FvZIxTz5ScgM9RGMnvp0/oD6EtG0+EA2PvbqIyb7KISM+FhRDPAEVFb/ygIY80XGqvrgOsz7345C9Cb2evucJbj5e3qg9pMgUPGue0L3KtPQ88/wmvgS5sz7yNwu+AOgRvuBA/DrD0li9YiyvvZk3iD7t63I+Q0RYPg=="}], "bf_emma": [{"ids": [0, 46, 156, 102, 46, 16, 81, 83, 16, 44, 156, 41, 16, 55, 157, 24, 53, 16, 156, 86, 56, 51, 16, 56, 156, 41, 68, 16, 102, 56, 16, 81, 83, 16, 92, 156, 69, 158, 46, 42, 56, 6, 0], "tags": [0, 8, 8, 8, 8, 1, 4, 4, 1, 5, 5, 5, 1, 12, 12, 12, 12, 1, 4, 4, 4, 4, 1, 5, 5, 5, 5, 1, 13, 13, 1, 4, 4, 1, 5, 5, 5, 5, 5, 5, 5, 6, 0], "style_b64": "Mrk3voyMPj4rjqK9EEL4vFuik72fxKY8U2f3vAMfA76z7A2+mXW+PQ9xaL0ptQU8edjHPdYfLj6fim8+hKe4vpb57LykFE2+W5K/PPY8VL4nDGO+SInZOKieqb1qUo09DWfCO8ZGDT6DYx6+jwX8PV9tKD6HyzY+f7CYPhQHEL4TP0U96smbPey74r0Pi3s8sYoovstqkT1P+CA+9Um6PTDHkjxXJNO8YXbtvStSij6G/bq9YXYbvgAVED1ILN89ZkyKPh03Bj4QoZA8zeASvnpT7j15MD4+G47APKk1TD6A4yE+sgN7vbEgcL6qtKM9nGvJPrjrTL22KoG+gukTvtTajj6Wgdu9qgMePn73LT76qhw9WWV6vSJjZby1vNI8z5RRPeLy5rsCbYm9TJy+vcsA2b3pbGK+YbMSPuDlVr5PqP89tDVdvABanrssyKA96bBKPhV1cT3U/s29eAUVvuz0mr567NG9qgWVvXHXZb1GcXW+DKjTPbXbRTxGNaa93XjmvQz6M71MVPu9FqvYums78L1TYQU9u61LvIAow73M8sA9kzFlPrhdvz2yJ+09HhGvPvCSjb0aMay8/q7rPXwT6j0vSkC+yJ0DvoODkD56OA6+yKE9vrkb6b1DJ7I+wkSAvWeFOj4z3x881RNTPUJ/3L1r07C9mvpkPv7tmb73oL094OH6PVqnBT5HHQ8+V28Fvl3BZz67fIi8Hr8ePC3dp75D5Y09+84Uvl73Nj03N7U9l+0PvqSdgD1L63u93lIevQIwzDy8FAI+U7RfvkvCWTxWefm9N69DPk8SVD2SWqk9ilK3PERm57yKoka+M73DvUnekj5CsAM+9lInvvS+s7ydTSA+MpR6vnVSbT1Tt3o+HA2CPZUj9z2a17e72INxPKWK6D3yulq9k6CqPqizrb7wgVG9zp+BvQoj4L4KVx++gvIDvaWiFj4oTrK+zgcWPt8wDj5zPt89aqcivlr6vD49WSy+U21Bvj0Ror1EivU9KoQ5vr9Usb3+3+08pzNBPY2NxT58Z6I8cI8Eus2moT0SEn69lPYZPn4dG71IMKI+P/jRvncskL72fU48g4VGPsA4qr36BzU++pYnvjpIf74MND0+y1MJPqNYKTwXbHa+ed7dPYN78LylOBO+EV/2vQr/E76/x++9L+YDPegNQj68cTA+tfdqvoXlq718Cl2+696wPFlzpr08h7y9ERWgvdyE4j1s+tI9lXkSvTLcR759T7c+RbhFPjZOoL4/Qzk+vrp7vum9Ij2qFj8+tEE/vkSQYT41II0+MgJdPgL+Ib5BNti88FZcvhciqT60OKQ6FNFovm0DDL4295Y9mXY7vMYZDL5b5n4+fCYevg=="}], "bm_george": [{"ids": [0, 46, 156, 102, 46, 16, 81, 83, 16, 44, 156, 41, 16, 55, 157, 24, 53, 16, 156, 86, 56, 51, 16, 56, 156, 41, 68, 16, 102, 56, 16, 81, 83, 16, 92, 156, 69, 158, 46, 42, 56, 6, 0], "tags": [0, 8, 8, 8, 8, 1, 4, 4, 1, 5, 5, 5, 1, 12, 12, 12, 12, 1, 4, 4, 4, 4, 1, 5, 5, 5, 5, 1, 13, 13, 1, 4, 4, 1, 5, 5, 5, 5, 5, 5, 5, 6, 0], "style_b64": "QjFWviq2jz1bhJS+M+6jPkrGnb4MY7U+3jzjO+9xaL7jxdA+qVNxPiYlgL5wIs2+sxjfPhLBAj/VLJI+noKnvd4rBL2nrhS+sHI2Psccnb6FjWY9SsRkPvX5DD5sUbk9/lscPov3oTzGwKi9qa2pPej5Gz5Ewt0+YunIPv9+dD7W8Wg+vNSkPYYUUDs9koe+UwmNPcpYwzxcJ/i9OOZFPZwkMr6MZBc+vERvvmVH8zz/K4W+JYNhvhErcT6JfXQ7Zuiyvt7EyzyZ1Hc9s/y6vjzuFz3JKi8+JtEEPsoZg70MLoE+icOkPWUoS71OCZs+3h9BvJFbDz3RGtC+GIQzvgcVrz3C61W+n/qMvGQnDD4nbYY9v2Ymvpc8dr6BDAm+7H81PiusCr4eGpG+4Xr8PZAFtD5GpMm8snp5vbyUCr7zfQM/fReZPh0NFL8bUKY+w1yRPb11pj7zOYa+erpevuV3CT7Uole8sJS8vSEDO745OsQ8vfr2veQBCb4tt/a7+k9EPlbH0byBFiE+lP7MvVGkM72OkJW+CSYIvqpTeb2A4Vs+1aAuPt1Ghj7IQW++8wMHvlt6oT7eCw89lAqpPkzMnj2l2qE+ANAGvv1LMz4Wrp++BbSDvgL3LL3Ujxg9OmyaPYALzT6y6Ne9wnrLPliCD77TtOu9VnUdPt0rl765FAI9uagNPtrVx7vREJw+zQqevpWlj7t4Fhs+RR+hveDaib7Llj4+DOMmvIRBbL6qaAg/DJOYPf99CjwSytM7AvvEPEK0Mb7StxY+6nt2vakkgT6m9ei9eez4vSwsnr1gTUG8i8AwPLb5HL2dUvk85HFCvuPmnj6Yt0u8VnlAvaFK+j3wAdi9GKXAPQIQdzuJG/I9iB8MPsRHZT7BBmA9pELnvWD9Fz65Jza+e8sYPpbLeL4mpXC9TZs4vm1U076Atg2+ijaYPcN3OLvjF7G+NWTDPXgs+D1H6JY9+G3XvXImDj8Lj2G+5BwIvQYS7b3cF8486WbQvhmFyj5HiCy+iUe1PhxV2T5+7yQ+q6mgvbdjU70aBqI9cxHiu9wJKL5MVuo9GJKGvlhRpb1haIa9dLFLPmjmKj1gkYA9hOJDPWIQ9L2FdtI9qxeZvYBGoj63GZK9/LJsPUDUwD0raky++Fx0PcPGAb4vrE2+I91lPvVFjz7HOnQ+HI1Hvg/OPr12eTy9AkNyvE8wpL37AN89R3Z4vrnQ4T5u6Dg+K+zNPRH4kr5Huey8V51mPTHHgr6BId490TKwvmCqZT6Tsk29G+oJPTl4iT2S25O94em4PWUPfr62PFG+iJXXvYOK4D6RHvW9NsVAvMuRZT2KB4y8RY/9u9+Tgr2AH1g+zRMmOw=="}]}}, {"id": "s3", "text": "I picked up the groceries on the way home, and then I cooked dinner while the kids finished their homework. After that, we sat on the porch and talked until it got dark.", "by_voice": {"af_heart": [{"ids": [0, 157, 25, 16, 58, 156, 102, 53, 62, 16, 157, 138, 58, 16, 81, 83, 16, 92, 123, 156, 31, 61, 83, 123, 51, 68, 16, 157, 76, 56, 16, 81, 83, 16, 65, 156, 24, 16, 50, 156, 31, 55, 3, 16, 72, 56, 46, 16, 81, 156, 86, 56, 16, 157, 25, 16, 53, 156, 135, 53, 62, 16, 46, 156, 102, 56, 83, 123, 16, 65, 157, 25, 54, 16, 81, 83, 16, 53, 156, 102, 46, 68, 16, 48, 156, 102, 56, 83, 131, 62, 16, 81, 86, 123, 16, 50, 156, 31, 55, 65, 157, 87, 123, 53, 4, 16, 156, 72, 48, 62, 83, 123, 16, 81, 156, 72, 62, 3, 16, 65, 51, 16, 61, 156, 72, 62, 16, 157, 76, 56, 16, 81, 83, 16, 58, 156, 76, 123, 133, 16, 72, 56, 46, 16, 62, 156, 76, 53, 62, 16, 157, 138, 56, 62, 156, 102, 54, 16, 102, 62, 16, 92, 69, 62, 16, 46, 156, 69, 123, 53, 4, 0], "tags": [0, 20, 20, 1, 8, 8, 8, 8, 8, 1, 36, 36, 36, 1, 4, 4, 1, 27, 27, 27, 27, 27, 27, 27, 27, 27, 1, 13, 13, 13, 1, 4, 4, 1, 5, 5, 5, 1, 14, 14, 14, 14, 10, 1, 19, 19, 19, 1, 14, 14, 14, 14, 1, 20, 20, 1, 8, 8, 8, 8, 8, 1, 5, 5, 5, 5, 5, 5, 1, 13, 13, 13, 13, 1, 4, 4, 1, 27, 27, 27, 27, 27, 1, 8, 8, 8, 8, 8, 8, 8, 1, 30, 30, 30, 1, 5, 5, 5, 5, 5, 5, 5, 5, 5, 6, 1, 13, 13, 13, 13, 13, 13, 1, 4, 4, 4, 4, 10, 1, 20, 20, 1, 8, 8, 8, 8, 1, 13, 13, 13, 1, 4, 4, 1, 5, 5, 5, 5, 5, 1, 19, 19, 19, 1, 8, 8, 8, 8, 8, 1, 13, 13, 13, 13, 13, 13, 13, 1, 20, 20, 1, 8, 8, 8, 1, 11, 11, 11, 11, 11, 6, 0], "style_b64": "wFFbvvjzCD5Vt8K8DVkEvi1Tn77IGWE9k4ENvbiVD75NBYG+44DuvcxOmTxbPaO9VyaJPuxeND5jvIU++0WHvvNGC76A64a9ByeyPcfvar67CS6+4GM9vhXrNTyLNtc9CMfDvDvSaj2VW1q+1cMsPnv6Ij1wocu7xYGhPW2oZL1rMTO7LzBYvG3FKb6NMiw+gUAvvnQCY75q8Bg+cQkHPt+OCL0btrE9M+iKvY2iwz2gnPa9MerrvWurhj38Z9s9hnwUvQPYTz1pngQ+0O91PeNuMT4FGas+tc9FvKO0bz4FXmM+92yWvZvfxrwVlyi9n4KMPurdF75Q7TK+U3oIPe8JwT0tn949TAOiPLPHGD21xqQ9mcjWve2XzT2Hq6s9gLRZPrG1uL0BzoO9e5VKvj1TdL5d1Fo+Yd1yPqC5kL18A9c9N/zNPD0Z6r3J6VY+7ogIPhxNpD11fuE73b05vqW2lL5LmzO+xzdMPm92h700NJq9yHUyPRtmK77rJh6+aDcMPS2XPb3jFzO+1HAXvYnvFr0o4sC9JbX3PUhktL3VbEE743JvPgsLn7xHrHE+0GUjPt9xQL7uUya95AVkPYjkqj0r8wu+jQiSPSE6Nr0tcUe+AXauvWm94ryDiuu9tSfTvCTQ6Tyri0m+1PuZvPA0r72hZ728KJJ3vfese74rAKq9KKkWPp1x4DwY9rc8CzHWve2kjT5h1DY9ypoGvcWFG75NzSS+IqGBvm7nI73JFqc9Gd+hvJigb76t/hC+L/UZvbgqcT1t0rM9sR4JvvW8kD1NFWc8JUXlPeXAnj2LINy99WXnuznXeLyYB8A9d1x2vWRLhD7sVdC9qcWMPatCGz3/ni8+ay0xvqt0Jj49NE0+oVwhPeXtET4V+WM9v5juPYneI77UEMe9j3KcPadyg75z2QU+/7bnPaDAsL0XTrQ8tck0PnnRGj5UtZ29d+LWPOtNUDsMcFE+g4TGvfelET640Ha+hc8Fvlf8nD3LcY09S5wDvh0SWD08HkQ+uaaFPpcnlD2Ar3Q9uzU3PvFLj70L88G8VTswvuMbb72plWc9z8hAvguyo74XHou9dX/EvD0KxDyPUhk9fToYvjDqKz3Vwgi9M0oFPuXk8j1V2sS6hYiSPWzs37zHpY29qPAIviS9k70w/zy+FEM/PUU37T2AE2w9g2FQvihr0rwcY7U9weWyvRVxs73DPi6+vXfmvcEPaT5zVlc+AQSbvSyvC77BqJw+uweIu6tb970SvYu9Yc4YvuKuHT7lgUy8sPy8vbjKBD79bL89GHLJPUMqf74L0DK+CKiwPaUmpj4wqOy97OxBvVycYL4LiiM+te2YvvAQmb7lR/M82WcRPg=="}], "af_bella": [{"ids": [0, 157, 25, 16, 58, 156, 102, 53, 62, 16, 157, 138, 58, 16, 81, 83, 16, 92, 123, 156, 31, 61, 83, 123, 51, 68, 16, 157, 76, 56, 16, 81, 83, 16, 65, 156, 24, 16, 50, 156, 31, 55, 3, 16, 72, 56, 46, 16, 81, 156, 86, 56, 16, 157, 25, 16, 53, 156, 135, 53, 62, 16, 46, 156, 102, 56, 83, 123, 16, 65, 157, 25, 54, 16, 81, 83, 16, 53, 156, 102, 46, 68, 16, 48, 156, 102, 56, 83, 131, 62, 16, 81, 86, 123, 16, 50, 156, 31, 55, 65, 157, 87, 123, 53, 4, 16, 156, 72, 48, 62, 83, 123, 16, 81, 156, 72, 62, 3, 16, 65, 51, 16, 61, 156, 72, 62, 16, 157, 76, 56, 16, 81, 83, 16, 58, 156, 76, 123, 133, 16, 72, 56, 46, 16, 62, 156, 76, 53, 62, 16, 157, 138, 56, 62, 156, 102, 54, 16, 102, 62, 16, 92, 69, 62, 16, 46, 156, 69, 123, 53, 4, 0], "tags": [0, 20, 20, 1, 8, 8, 8, 8, 8, 1, 36, 36, 36, 1, 4, 4, 1, 27, 27, 27, 27, 27, 27, 27, 27, 27, 1, 13, 13, 13, 1, 4, 4, 1, 5, 5, 5, 1, 14, 14, 14, 14, 10, 1, 19, 19, 19, 1, 14, 14, 14, 14, 1, 20, 20, 1, 8, 8, 8, 8, 8, 1, 5, 5, 5, 5, 5, 5, 1, 13, 13, 13, 13, 1, 4, 4, 1, 27, 27, 27, 27, 27, 1, 8, 8, 8, 8, 8, 8, 8, 1, 30, 30, 30, 1, 5, 5, 5, 5, 5, 5, 5, 5, 5, 6, 1, 13, 13, 13, 13, 13, 13, 1, 4, 4, 4, 4, 10, 1, 20, 20, 1, 8, 8, 8, 8, 1, 13, 13, 13, 1, 4, 4, 1, 5, 5, 5, 5, 5, 1, 19, 19, 19, 1, 8, 8, 8, 8, 8, 1, 13, 13, 13, 13, 13, 13, 13, 1, 20, 20, 1, 8, 8, 8, 1, 11, 11, 11, 11, 11, 6, 0], "style_b64": "fLBOvu32sT3+nK+92+n6PVqGoL5FFIM9ZCKQvcgFIL4naAu+TFGDvdyDiLyy6k69+pfzPCB9pj7N/70+8rN/vsI7Lzw3ghq+CggxPhzCvL5CSKW+Vh3TvX/K9T1mAzk+yjoqPSDHOLo7rzq+6A5sPvZ+nT3MUos9NVXLPC8AKb6w/7O9YVeXvVDnC75XLSM+eBI3vvcrkz1h4gM++eWYPZx4lbxEdF69KEBHvdj+G77hPQW9YvnlvbhYRT7A9GU9w9T9Pdfjzj02s3I9ga5pvdhDXD5g/hU+AjecPY+KND6nec895QAbvMiiRLxq80g9XDmSPrY2Gb7s6Ga8F6LjvQEQvj0AS6Y9aBvIvcINTz7ixhE8yG8Ovl/qOT2k35s9PotnPqooQ74SBwC+CDo4vgRBkr3AXho+pHSdPa1tLr5b13E9Ey4NPRB4sTlodL89FL+BvYfIqz6pX1y+x0pBviS9Tr7yZiW+WhITPuzQgL7C5go+V3okPSR5UL39kio5gOM2vb6qQz3InEW+Qk2Xvd/447zs1fW9klChPQrHo726lZU8MV3DPv66jD2dJFg+Dvu8PXjSFL42ypG9IpWVPYgVMD561Gq+uKZvvOYIhD3aV/a9xIG8vbTZhDxOQRi9GtbQvewtUz76eYG+3ZOBvFnoar7y9jS+r1YAPrrtzr7EzTW+LkAMPqjRGL7uiss9hIA+vSZplD7wqxm9F+S1PGpz0L3qeNW9hJh/vmH9DL2aiYc9rD2UPAzbdr6kKTy+sDvHvQyvET424lk+LNzJvQqACr3DZhs9XqKjO9tzRj5WNH+9SlddveDF9b3amLe9itEEPlTuWT7Nit29/qpDO9JIOTwE40w+xFvqvbtS8z3Hybo9xITMPJdcpD1McNi8Hj7QPToFOL6KJFu+dpI2vhZykb5S6qo9ha1fvczSu72ChIa9K/QVPsl8QD67eUK+CNL7OqdRRr1cOWU+x4y/vfXNqD34GxK+sL9augDfKDjbxYm9MnAHvnZwnz1+f7Y+2DIoPrJ1rT6MOWo+RHs+PrO+hTzY3fk9LGpXvqwpvzzlhho9o86DvnJOd76WzQ++qkeCvahLC76Gi+w9V2Nave49Ur3E0dk7YK/xPfWmDT6IKRK9XrQSPvpy770aVO69iYUkvmDpqbyS3BO9RK2QvUjB3D2eB9s93Q6PvgzeFr6wJXe9jJoDvPpkDL6pTZS+zsH7vSFGWj0R5Ng9Ba9KPDLBor2o96s+9WA8PtLdhb6Qw4w9ap5hvlaFnT0tddW7Mq6lvJaxPT69wiY+whEKPmbhMr5yKz2+noFNvrsDlj56vDS+eaCFvOI0VL4XESg+Yl9zvjIvv77rm/c9ZZ1TPg=="}], "am_michael": [{"ids": [0, 157, 25, 16, 58, 156, 102, 53, 62, 16, 157, 138, 58, 16, 81, 83, 16, 92, 123, 156, 31, 61, 83, 123, 51, 68, 16, 157, 76, 56, 16, 81, 83, 16, 65, 156, 24, 16, 50, 156, 31, 55, 3, 16, 72, 56, 46, 16, 81, 156, 86, 56, 16, 157, 25, 16, 53, 156, 135, 53, 62, 16, 46, 156, 102, 56, 83, 123, 16, 65, 157, 25, 54, 16, 81, 83, 16, 53, 156, 102, 46, 68, 16, 48, 156, 102, 56, 83, 131, 62, 16, 81, 86, 123, 16, 50, 156, 31, 55, 65, 157, 87, 123, 53, 4, 16, 156, 72, 48, 62, 83, 123, 16, 81, 156, 72, 62, 3, 16, 65, 51, 16, 61, 156, 72, 62, 16, 157, 76, 56, 16, 81, 83, 16, 58, 156, 76, 123, 133, 16, 72, 56, 46, 16, 62, 156, 76, 53, 62, 16, 157, 138, 56, 62, 156, 102, 54, 16, 102, 62, 16, 92, 69, 62, 16, 46, 156, 69, 123, 53, 4, 0], "tags": [0, 20, 20, 1, 8, 8, 8, 8, 8, 1, 36, 36, 36, 1, 4, 4, 1, 27, 27, 27, 27, 27, 27, 27, 27, 27, 1, 13, 13, 13, 1, 4, 4, 1, 5, 5, 5, 1, 14, 14, 14, 14, 10, 1, 19, 19, 19, 1, 14, 14, 14, 14, 1, 20, 20, 1, 8, 8, 8, 8, 8, 1, 5, 5, 5, 5, 5, 5, 1, 13, 13, 13, 13, 1, 4, 4, 1, 27, 27, 27, 27, 27, 1, 8, 8, 8, 8, 8, 8, 8, 1, 30, 30, 30, 1, 5, 5, 5, 5, 5, 5, 5, 5, 5, 6, 1, 13, 13, 13, 13, 13, 13, 1, 4, 4, 4, 4, 10, 1, 20, 20, 1, 8, 8, 8, 8, 1, 13, 13, 13, 1, 4, 4, 1, 5, 5, 5, 5, 5, 1, 19, 19, 19, 1, 8, 8, 8, 8, 8, 1, 13, 13, 13, 13, 13, 13, 13, 1, 20, 20, 1, 8, 8, 8, 1, 11, 11, 11, 11, 11, 6, 0], "style_b64": "lsspvrBYLT4sT7e9dhtlvp4xxr7vCyO+xAhYvUC7Ub4AwDQ+AG/3PbXSKL5c3Mi9OjPXPo7fnj7krok+SCyPvAAKDj1F0m++MYCHveNe872qJR6+EUKOPoS/eb3YEwk+BLo3PjOVxD2Oy42+Lsp6vdMFqbyuk908boGaPgb1ZD51cBe+GuNtvdy+Hz2CjlY+aUJmvk0B2j0I0zQ9qIyevZJ8gD3nHRU9XvVDvRIzXz7tI3q9235Rvn9eQ7662NM9+BLPPVkScz5sjLa9WDWCvfcUmT5G2jI+piUKvjrjF746DC0+fLG8vbAG2r2AIkK+i5rvPSTEn72F9mi7As+HPfhGlD4un3e+IjY4PmblCD7wF3w+hODjvVsLib3gIoO+ggXlPf0Yzr2U/Tw9aeGxvqrT1r2ZtNU+EJqfPsRbiTynGxI+tuFYPuwvur1yKcg+HCbbPbwZzj4oxQm+HkSMvuY26L4atmQ7/gmcuyZtWL7vNMA9a42GPQZTiL3IY9U8r28MPe/IPz537JY90uE7PeSk272g3aW+bOKtPfYpyTxoPKO9B1//PZPnk70EUe0+yEYlPrX79T0dLQI+7c+2PbZmkz3L83m84mGPvj1I3T34Wgu+yCoQvrgkUz09fDa8T5fnvec+pT7+w4a9WistPnQEiL1oHYm9QUZqvck0ib7xbAy+qhJ3PiQiOr6u//U92JREvspyYb7klhw+WK8ZPYvTy7107nS+9csOPAPTyb2ebnQ+OMTWPdrqqr0KHa08IgWKvkkkuT7N4f09eMahPVCTCT5Hzps9sBCEPSTREz5xREO+f3MNvuY0Ub4388O9GFNLvNqE4b2mtfo8ElzyPBUbHj2Oc308JWS6veT9YT7G2zs+cTHNvbqXQj53bKS98mxFvtJDjL3XhCs+UMAaPkFLxb5wvrU68tIDvgfVrL5SlCC+p8vKPUpPKD42OJq+1I4dPiopnz0wnYa9Bn4svgkCJz6G29e+2JwmPgBuBLgcYeA9yEw3vqJIjb3Yegm+yLY3vTqCMD6JmZE+k25pOgdGJT6HwpK9vccPvnLIjT1imUi9Xt2Ivj6P/jv4/cK91qRyvLh8fj2t6dC9VvYvvtSu673SN5c9IpV2PiAPlzzqMPU8XEZXPnU4cL0D5RO+NvK6vZUfhr1qj5q9b+NxPjyzWT5oCSo+OPYdvtzEbb0gPZ690GoKPZyMtT38SrW9pvCGvYBGxj2S5Io+Bg0aPsdEkr5+smg9jjR2vGTHFr7B67q9Uj5ePOreHz7k0+M95KIOvpZofj4jJIm+zVbWvU+qib5oTUe+MeMvvjhooz5FMCa+FJ9hvrYGxL5lS/08UzGNvsFXTb7MiDk+RXZ5Pg=="}], "am_fenrir": [{"ids": [0, 157, 25, 16, 58, 156, 102, 53, 62, 16, 157, 138, 58, 16, 81, 83, 16, 92, 123, 156, 31, 61, 83, 123, 51, 68, 16, 157, 76, 56, 16, 81, 83, 16, 65, 156, 24, 16, 50, 156, 31, 55, 3, 16, 72, 56, 46, 16, 81, 156, 86, 56, 16, 157, 25, 16, 53, 156, 135, 53, 62, 16, 46, 156, 102, 56, 83, 123, 16, 65, 157, 25, 54, 16, 81, 83, 16, 53, 156, 102, 46, 68, 16, 48, 156, 102, 56, 83, 131, 62, 16, 81, 86, 123, 16, 50, 156, 31, 55, 65, 157, 87, 123, 53, 4, 16, 156, 72, 48, 62, 83, 123, 16, 81, 156, 72, 62, 3, 16, 65, 51, 16, 61, 156, 72, 62, 16, 157, 76, 56, 16, 81, 83, 16, 58, 156, 76, 123, 133, 16, 72, 56, 46, 16, 62, 156, 76, 53, 62, 16, 157, 138, 56, 62, 156, 102, 54, 16, 102, 62, 16, 92, 69, 62, 16, 46, 156, 69, 123, 53, 4, 0], "tags": [0, 20, 20, 1, 8, 8, 8, 8, 8, 1, 36, 36, 36, 1, 4, 4, 1, 27, 27, 27, 27, 27, 27, 27, 27, 27, 1, 13, 13, 13, 1, 4, 4, 1, 5, 5, 5, 1, 14, 14, 14, 14, 10, 1, 19, 19, 19, 1, 14, 14, 14, 14, 1, 20, 20, 1, 8, 8, 8, 8, 8, 1, 5, 5, 5, 5, 5, 5, 1, 13, 13, 13, 13, 1, 4, 4, 1, 27, 27, 27, 27, 27, 1, 8, 8, 8, 8, 8, 8, 8, 1, 30, 30, 30, 1, 5, 5, 5, 5, 5, 5, 5, 5, 5, 6, 1, 13, 13, 13, 13, 13, 13, 1, 4, 4, 4, 4, 10, 1, 20, 20, 1, 8, 8, 8, 8, 1, 13, 13, 13, 1, 4, 4, 1, 5, 5, 5, 5, 5, 1, 19, 19, 19, 1, 8, 8, 8, 8, 8, 1, 13, 13, 13, 13, 13, 13, 13, 1, 20, 20, 1, 8, 8, 8, 1, 11, 11, 11, 11, 11, 6, 0], "style_b64": "aMy8uyO1Zj7GN6w8IvKDvfGmqL46M0A+qBwnvSJdvb2qWi++JIyQPbsl/T2Ayh09QIeBPv4sej0xoLA9xF3wu9F6O70m4WM8JurUPcViub3UhZy+MgDXvBE7k76CCnk+UY+fvcbQcL6sYxC+7M3UPaDmxb0W72o95sWhPmCuyrxJt5+9UfUaO9xy9DwuIkM+hGhwvhrdab7++Si9dKn6veYASz1RTHU+YC+rPc4v8D1Iqau+POdUvjB9Jz48gXA+A2IvPcQdYD6rl0c+C7FHPduGqj1SNC4+ae9YvZMrhr1szEA+QjyivkZVA741afY9lw+sPm3Cob0yA2m+ZPyEvVzYBj1Dn1m++yYDPsqzPj4FgR0+hogGvUWsT74YWGS+QqcDPp+1Rr21X/q9IL8fvC6X4jzilaY90N8MPWjTLL5gmeo9NkX0PY/qxbyJCoM+8suGPViY57sk4Ik7gj83vofY877seeo9qBTmPrtLHL3uJCy+9PkSPrOnQL28dvi71K0avuP30bz+Enu+o28AvgQfB75n8Y49fxQvPC6ynz2kKc69svCSvSAtQ76K+5E+YkgMvKbfrr0xu/A9BHeZPc/tJj7gyAq+V9lsvmxOfj37Tou+FmeQvLpKOb7b9wc+3ESVPBCTdD4qNBi+agnhvQV30b0C6nG+1060vW13lb2yv+u9dMRRPu4NqL7UG7Y8E7ukvjZiIz53qfa994Jhvr98kb06JB+9ZdcLviZUD75q7yU+wyDRPYtFkzwR/1y9ymsAvhQUjz2ReO0+rjLdvSVwdj0caby9qttvvnljgz5wBUQ9CIb3vVBDk70iDGy8nGvsPe4TIT2tPbK9S+qhvR5Gcr6hSkM9VWm+vvBGXz7eB8y9ilwQvhKzRD4OtDo+bMi9vXW7QT4aBBq9QaGJvSqo077gN426sx5KPgfy1L2QBdq960nhPfD6Zj4Ng9y95CaKvsJMnL0NQR49HscIPkwxET5X9GC+reaKvuoNVj56bIU+j3i1PbyxhTyuqh29f04jPq4DGz5sfCw+PR4lPmCpFj3DmrQ8mPrXvZYnuT3EYgI+mM8RvtSIAz5c8yE9IQS3voCDmjsgcdE7PU47vngQqbzgd949QS8APiUmej6lj5C+17nAPju36r1FqDU97LlkvqEwCL7M+4Y+YI4WPHD+2z7W8JU+DsOAPShXF76A/2+8lxyOPRTy5ryaS0y+kgiqvgKahT7ihJ29iKKMvfYilb6favY9OzUwvbCXiry5kpS8+vuIvemwJz78qbO9eFmMvDCJRD50ojS+atdNvo6blr4W4ZK+6MgdvrFLBj4+hJo9a1xbvhhmlT0d9vA97aE3vmQrsb1UJBI+dCDFPQ=="}], "bf_emma": [{"ids": [0, 157, 25, 16, 58, 156, 102, 53, 62, 16, 157, 138, 58, 16, 81, 83, 16, 92, 123, 156, 33, 61, 83, 123, 51, 68, 16, 157, 71, 56, 16, 81, 83, 16, 65, 156, 24, 16, 50, 156, 33, 55, 3, 16, 43, 56, 46, 16, 81, 156, 86, 56, 16, 157, 25, 16, 53, 156, 135, 53, 62, 16, 46, 156, 102, 56, 83, 16, 65, 157, 25, 54, 16, 81, 83, 16, 53, 156, 102, 46, 68, 16, 48, 156, 102, 56, 102, 131, 62, 16, 81, 86, 158, 16, 50, 156, 33, 55, 65, 83, 158, 53, 4, 16, 156, 69, 158, 48, 62, 83, 16, 81, 156, 43, 62, 3, 16, 65, 51, 158, 16, 61, 156, 43, 62, 16, 157, 71, 56, 16, 81, 83, 16, 58, 156, 76, 158, 133, 16, 43, 56, 46, 16, 62, 156, 76, 158, 53, 62, 16, 83, 56, 62, 156, 102, 54, 16, 102, 62, 16, 92, 71, 62, 16, 46, 156, 69, 158, 53, 4, 0], "tags": [0, 20, 20, 1, 8, 8, 8, 8, 8, 1, 36, 36, 36, 1, 4, 4, 1, 27, 27, 27, 27, 27, 27, 27, 27, 27, 1, 13, 13, 13, 1, 4, 4, 1, 5, 5, 5, 1, 14, 14, 14, 14, 10, 1, 19, 19, 19, 1, 14, 14, 14, 14, 1, 20, 20, 1, 8, 8, 8, 8, 8, 1, 5, 5, 5, 5, 5, 1, 13, 13, 13, 13, 1, 4, 4, 1, 27, 27, 27, 27, 27, 1, 8, 8, 8, 8, 8, 8, 8, 1, 30, 30, 30, 1, 5, 5, 5, 5, 5, 5, 5, 5, 6, 1, 13, 13, 13, 13, 13, 13, 1, 4, 4, 4, 4, 10, 1, 20, 20, 20, 1, 8, 8, 8, 8, 1, 13, 13, 13, 1, 4, 4, 1, 5, 5, 5, 5, 5, 1, 19, 19, 19, 1, 8, 8, 8, 8, 8, 8, 1, 13, 13, 13, 13, 13, 13, 1, 20, 20, 1, 8, 8, 8, 1, 11, 11, 11, 11, 11, 6, 0], "style_b64": "w1owvmbzLT50Nqa91pwevYiLt70QWBQ9NPgGvVDxAr5QgQa+WOjQPUpJP71kxRA9lP2mPQiMLz4NX2g+uLGwvoi6Vr0UUFu+mpriPJajRb4u8kS+7OwwPFxTpr1VELI989viOhrutD1psBW+RiEFPmGcID5M2Ak+/oWJPsqg673i7ak89GaZPUjH7704zxm880Yfvih6hz2xUCc+tmOTPWKg4Twl3UG7APAOvmBiZT5ZL7293DgfvuGbKD1DSeY9biSVPhjD8D0fSJ88o2wFvp5Q6j2IHlY+jw1nPIIlQj4EKRI+fI5qvYrLaL5LJ9k9d0fGPpZrAr0MF2m+cggBviGDlT4lERC+M2wXPtGzQD6CkyA9B1a6vfGeCL0y6T09Jc1DPQp9PT1b84m908rIvcTB6b0SF1e+gfMSPjx1Yr6WjgM+abG6vObIcjwStbU9LPJCPpDJ5D3k2ca9LgMhvhKWlL4mF9i9KlKOvdxrgr3seH++RlrCPcaELD2Ibay9PjbavaPlLL0e9hi+nIlKul5Ty714NP48o44suxbzw72lIMg98z9uPiRLsT3fXxA+UBKzPqaMWb3q4gu9RxDuPZU35D2am2K+EBzmvWDHeD6Zkia+lDkwvuyb+72exKc+8/aEvdL7Tj5VpZq87Vk9PXAgBb5F56i9N+VaPhOXpL6sGBS8wl8DPhgA0zxdwLg9H8aUvc4JTT6yIVO6tSUMPQ7+aL4h10M8u80vvh5D5T3FKwc+s7wTvuq2yr30gBc8GjY8vjYu/TyRdwg+ELq2vcoar7xdcge9AIcUPiBpxT3yNjm8tCCovSbLurwfNDm+8NMRvg4FWT4wydu8V5/NvSrwzL3/igk++gOHvtIMVTxsZCs+klLbPTq89D37GZi9igZsPdRh0D1SOya+mu+OPqoqpL5UkYe9rKiwvb/mnb7oIu+9tU+CPVeeFz4qe5O+0r0OPdhcTDuysvg9TpM0vuQmUD4lH12+vEYQvn+YPT0+tR8+gDbVvYY5ML7iB/k9hfRrPZK6iz72z908uaQOPi5HgT0Cz928n8njPIe2ub26ZJk+0oSrvlAhkr6gF9k8/b4hPVk7fL7QKxM+u/RUvsSBW77MkxQ+4lU2PnTPkj10NGC+0Kq0PYzo0Lyz3hi+MZISvv2Tg70zLEy8qikivcKtXT7uXu49pLNBvoX4iL3P1zS+aj6JPagKA76kjKO9IJeMvSWxMj5kUhW67vGvPHwkDb5ZLq0+1/UTPqsGd76jNRk+sKclvpoYFD3i/iE+dI92vnc4Vj4cy+s9U9A2PgAkNr4Q1f+9skxivmRJmj54dcO8sC5fvuBvQ76Pf6g9JpBkvY62fr5wMW4+sXT1vA=="}], "bm_george": [{"ids": [0, 157, 25, 16, 58, 156, 102, 53, 62, 16, 157, 138, 58, 16, 81, 83, 16, 92, 123, 156, 33, 61, 83, 123, 51, 68, 16, 157, 71, 56, 16, 81, 83, 16, 65, 156, 24, 16, 50, 156, 33, 55, 3, 16, 43, 56, 46, 16, 81, 156, 86, 56, 16, 157, 25, 16, 53, 156, 135, 53, 62, 16, 46, 156, 102, 56, 83, 16, 65, 157, 25, 54, 16, 81, 83, 16, 53, 156, 102, 46, 68, 16, 48, 156, 102, 56, 102, 131, 62, 16, 81, 86, 158, 16, 50, 156, 33, 55, 65, 83, 158, 53, 4, 16, 156, 69, 158, 48, 62, 83, 16, 81, 156, 43, 62, 3, 16, 65, 51, 158, 16, 61, 156, 43, 62, 16, 157, 71, 56, 16, 81, 83, 16, 58, 156, 76, 158, 133, 16, 43, 56, 46, 16, 62, 156, 76, 158, 53, 62, 16, 83, 56, 62, 156, 102, 54, 16, 102, 62, 16, 92, 71, 62, 16, 46, 156, 69, 158, 53, 4, 0], "tags": [0, 20, 20, 1, 8, 8, 8, 8, 8, 1, 36, 36, 36, 1, 4, 4, 1, 27, 27, 27, 27, 27, 27, 27, 27, 27, 1, 13, 13, 13, 1, 4, 4, 1, 5, 5, 5, 1, 14, 14, 14, 14, 10, 1, 19, 19, 19, 1, 14, 14, 14, 14, 1, 20, 20, 1, 8, 8, 8, 8, 8, 1, 5, 5, 5, 5, 5, 1, 13, 13, 13, 13, 1, 4, 4, 1, 27, 27, 27, 27, 27, 1, 8, 8, 8, 8, 8, 8, 8, 1, 30, 30, 30, 1, 5, 5, 5, 5, 5, 5, 5, 5, 6, 1, 13, 13, 13, 13, 13, 13, 1, 4, 4, 4, 4, 10, 1, 20, 20, 20, 1, 8, 8, 8, 8, 1, 13, 13, 13, 1, 4, 4, 1, 5, 5, 5, 5, 5, 1, 19, 19, 19, 1, 8, 8, 8, 8, 8, 8, 1, 13, 13, 13, 13, 13, 13, 1, 20, 20, 1, 8, 8, 8, 1, 11, 11, 11, 11, 11, 6, 0], "style_b64": "24WBviV0hT20nru+cXCRPkSftL7WVbY+uBGBPbJTYL7r0c4+lBphPlAFc77B/Km+2BzbPjI++j7MxoU+PAPIuqzLkb31qy++MKR5PuGFiL7a68w9qqBWPsIqBT7sugY+V4oRPqgwzbz0A8i97ymAPYwvuT0ytc4+TQq/PmOYbj5mv1E+hHrUPVDtj70cAYa+pF9/PZw4QT3qYye+NqTTPAFQTL4wql8+/CeAvk44n7zH92S+f3hIvvPJhD7wexu8aQWavlxHIz15JI89iOGzvnXpq7sRNWg+hSXnPV8kyb2HzX8+AXqTPZeyCr04AbU+fH/2vJXyij0IqcW+RfQ9vupfoj3uLXW+WgzmvDsH4T16j6s95KJYvqGVg74w4bW9OVxBPiezhrw/L4m+AWzHPW4GuD4afg+8xrS1vIKEKb7KpAc/6Dm5Pn72BL9gK5c+j3qiPZDe2j5AwIe+g29dvkyiDz4j5GA9rjzCvUA4Qr5OsuA7rKOmvQ4j6L0MwQK9wThLPnADRTwe+QM+IISUvQ+8Gr1AWo2+gVT1vRAyib1IhUs+uZZGPsCMkj76s2y+PnGovYThtj7XPwA96natPp4wdT3iWrk+SPKZvbZ82T3iyr6+MjV3vqXHN70IrCw9jAlvPbLswj4Xzg++7NPaPhIZT74zivW96jEjPhrhib6c4tC9vp1nPdZOSb6eUUY+wGlgvi9rODuoKkU+FDu4vaQAM76x9I498ZpqvaQxY75K7b0+9BHPPR5mOr7+EN48MrKvvZoIHL7r4UE+XgkOvtfweD5Eop+9SpSdvfjHk73I0wC9QG2aOzRnK73CUyE9wkyMvnKBGD4obIu9CZknPcT0qj0BDRa+Rk5kvJLJgL3kF0E+REJwPlLAGT5KSF09MPlevjgMMD7VSXC+BdJHvVw3Vr5ShJO9/p8JvtSIur6qMFi+vrzlPVJ+Sz03UfC+UNfcvcVOrTz8blM9OjxxvuIC3D4wVF6+H2GsPeEVQD5F1cI9VEPGvkTvxT754gu+xeWOPpnWpz5iVFY+y96sPeutO72iakA8es0hvoPk2r18xPU8iYYBvlwccrzRihE9PoQSPi9Kjb3tBSM9hZmbvAO3mL2SR4o9VSzPvOSSwD4CZu+9qmACPmc5DT6+jTi+AP0VPo5qaz3kyBm+uBrDPUpGhD63u2w+mOEZvsqFT70UYxG+NAcIPZR3573yVxI+9OM3vriCwD7i6+09YCsHudyrS7404FW9GXREO/TFdr5PsBU+ZuScvi5HGz6kpO69U53zO1gE3z30uGi+H6iPvCkjl76ZL4S+sPHZvTyaDT9jjfK88J5Xu+2cxLxESeC6+MLkveOcBb6N8gc+JzLwPA=="}]}}, {"id": "s4", "text": "The meeting is at 3:30, and the total is $61.90.", "by_voice": {"af_heart": [{"ids": [0, 81, 83, 16, 55, 156, 51, 36, 102, 112, 16, 102, 68, 16, 72, 62, 16, 119, 123, 156, 51, 2, 119, 156, 87, 123, 36, 51, 3, 16, 72, 56, 46, 16, 81, 83, 16, 62, 156, 31, 36, 42, 54, 16, 102, 68, 16, 61, 156, 102, 53, 61, 62, 51, 16, 65, 156, 138, 56, 16, 46, 156, 69, 54, 83, 123, 68, 16, 72, 56, 46, 16, 56, 156, 25, 56, 46, 51, 16, 61, 156, 86, 56, 62, 61, 4, 0], "tags": [0, 4, 4, 1, 5, 5, 5, 5, 5, 5, 1, 24, 24, 1, 13, 13, 1, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 10, 1, 19, 19, 19, 1, 4, 4, 1, 5, 5, 5, 5, 5, 5, 1, 24, 24, 1, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 6, 0], "style_b64": "I7xfvtuBFz72WZW8aYoAvitOlr6k8C09XWI+vaOLFr7PA4O+ZMYMvmxfpTzwQ9a9TomVPjeHPz4wFYw+s/CRvuXM+L0bbnu9EwOvPW3iZb6LQEG+wSdAvmX3bDxKw6I9UFqSvL+V6j0o2Wm+YnolPvBzMj2E86c8+7jiPYN4nL1t+pc8o9jmvBLAFL4/dkI+fVwpvkWqYr5LKRU+TTUePmvGOb3bYWk94SBTvcX+CD41m929i0jXve80VT3HLbY9IJ9fvZWXoz2XuP89CBZ1PdyvQD5IXZY+4KF9vC/Ddj73EWQ+YtiYvWjIxLw3DUC9aIOEPvKDHL6bYka++w/SPGe3qz1/iA8+3ZyGPCj4Iz2rd609f0iJveDF3z292p89VaRpPkw3A75bVJi9HbNBvvtCZb57LV4+yZVnPs9fkL3TWdE9nkgTPdMIC77l60g+dRcXPuCdLD3Vt5S8MxouvrSIjb6IwDe+W2dEPks+ir1z8Hy98Kk3PShkTL5L7h++Bz4KPTTMgL3j4BG+wnMqvemdVL1BJdS9G2LyPRMpyL3VDpM8u4FiPoAAh7vR8Wg+4zodPmtwU765v+W8JXJWPeXPqT0HruW9JV5dPVDl7ry85Cq+hwSSvecSmbzVP9G988QuvfsB2DwFXC6+C+3AOmHeZL0Tyw69C+NSvaQeaL77fFC9qcAwPvzrXD51HYE9h1PXvT9Vgj75XLw9HbvmPCyNLr4T0Ca+G1YovitQc70X8K497OqhvMH1Gb4DtSu+m1QgPZhtij10pPW8bFcBvj3NDT61D/k8hXIBPnh4bT04QI69i4+BPTWdCTsVN30990C7vVterD7Dh9I7o7kGPViA1T3AdT0+UKDtva5kgj6X1l8+u8EDPkjcQD69DMI9I2kRPr1OFb4gy9+8bFJIPrcudb4cJ0c+aEuYPNU1X76rQIE5h05GPlvABD4PSvS9/CntPVDIhD313kI+ubWYu6Caij6zBWO+MHQJvnl8AL0Aatw6K0gdvj6BED2B5C4+K1h0Pk0eGT7wYW09njeaPdjTrb1YMwI97AsOvvemWb0ZISI9q6SJvsVao75h1ui9yHvqPSUVaT1RHJg9SVwbvfG8Ij1Hcsq9K4nRPcgpMj17cRY8REv0POR6cT2jmD29bEqavbw3Hr6M6J6+a7IaPiinvj29Ktc9SZiYvoH8cL1segY9LerPvft4y73vKR2+Y+6LvS2hZT6wkpg+ENqSveVzQL6lmKg+4QgsvQt3Wr6ipIa9s4lXvnu8ET5b6fI80LvSvZXPGj7tNhg+r2Q8PlB3ab7g2Nm9d7I/PchEtz6s9Aq+x3tOvXetR76gtjI+CUeFvlzIhL6Nybm8vSjwPQ=="}], "af_bella": [{"ids": [0, 81, 83, 16, 55, 156, 51, 36, 102, 112, 16, 102, 68, 16, 72, 62, 16, 119, 123, 156, 51, 2, 119, 156, 87, 123, 36, 51, 3, 16, 72, 56, 46, 16, 81, 83, 16, 62, 156, 31, 36, 42, 54, 16, 102, 68, 16, 61, 156, 102, 53, 61, 62, 51, 16, 65, 156, 138, 56, 16, 46, 156, 69, 54, 83, 123, 68, 16, 72, 56, 46, 16, 56, 156, 25, 56, 46, 51, 16, 61, 156, 86, 56, 62, 61, 4, 0], "tags": [0, 4, 4, 1, 5, 5, 5, 5, 5, 5, 1, 24, 24, 1, 13, 13, 1, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 10, 1, 19, 19, 19, 1, 4, 4, 1, 5, 5, 5, 5, 5, 5, 1, 24, 24, 1, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 6, 0], "style_b64": "GNVgviDh1D2KmdK9FubtPeeomr5hd0o97/mpvfy3LL7gHRS+JjnVveeBXLy+WKe9cFB8Pc7/qz5hMss+8QyJvhYl4DxSkg6+vK4vPg6iwb6Mrqq+eKD2veq6Aj52ag8+wuo3PUqjrD11J1W+lQZhPuEypT1iIc49HLlPPQTWQr7i0V69l5XCvbs9pr2N+Tw+HsstvmYnoj316PQ9yDnrPYTAA70aR9a9aUMxvd3po71Rl7O8J5a1vTTAJz4NCR09tiHLPT2/DT4N3n89ItcxveRxcz49aZ09JrKOPcXzLj42DN49xgZrvMLMSLzaXzw9QIiCPlptIL7sYii9cc7xvQFErD3hqek9iijIvWLnVD5LmY080KCxvVUukz0w86w9jih3PrudbL5uwQm+/JEzvpskPr08YjA+9aR+PaLVI74DOkg9WGhRPVA5Ib0kB4093osgvaOHnz6QiXK+Tjo/vsFkML46SiG+jjIEPlVXir4ysxc+kOXiPIwGsb0wale7CeY2vVxZ4zyV3gy+oT+fvV/DVL2IVxK+xzqUPV4Tr73mlkE918u+PqLf0z0tCVI+ToLWPSxVKr48Mo69e5hvPXEUMT7tD1i+rzcwvcXvnT0oDLO9AvWUvTrjgzxVvxa9+/34vXndVT7MrF++3oL/PHTdP77oDj++Vy0UPh01wr7P/C2+yb1MPllvVz0owA0+4OMrvRfnZj78+to8TfK6PbADBb7GYue9Mffvva/4yL2E2+g8rkJrPBydNL6ninO+iHVSvB6fQj6IbaI9CtoYvl4MILxsbUI9Jj4UPaIcQT5uAd28NnfcPGKc+b2O3+S9ao/sPBKYcD5S2sk8pSrMvMpyzT2/z28+jADFvDqbMz4quDQ+3pEdPr6YxD0mtJS8PEqVPchJW77uqCG+ktAJvUatiL6NnyI+KHgIvnqlc76iRZ69e9cVPuklWD7wnHW+BPwiPo7mrjw3+Eg+Glk/vXztQz4N7AK+d8VEPUED/r3KwAi+HlAtvtntZj0hLZ4+ClT+PTw52D6JsDM+hSuBPQ0dHrz7RWU+CDUEvkJAjT0mpcu8fjCrvrJxkr7HWQm+WKjyPQzavL3xjxM+PYiRPZakrL2lPUy9Qr6MPbL8pz0JSEu9pP3YPXJWM72K9hi+PpvbvdERBb4eURu+kGOMPXSyPD3h5CU+TKfDvivyJ77UyNe9wPXFPKmO0b1s1Iu+kYOAvTTmEDsU9zQ+M9tpPfBp4r32VsA+aVAQPtnxnr4UWOI913uTvk+4Cj3VxIE9f8wWvYNkaj61rEQ+0COJPr77FL4eDr+9MJaCvrgquj45nk++wO9PvYj6g75/wkY+StlQvrDswb4aQpg8bo86Pg=="}], "am_michael": [{"ids": [0, 81, 83, 16, 55, 156, 51, 36, 102, 112, 16, 102, 68, 16, 72, 62, 16, 119, 123, 156, 51, 2, 119, 156, 87, 123, 36, 51, 3, 16, 72, 56, 46, 16, 81, 83, 16, 62, 156, 31, 36, 42, 54, 16, 102, 68, 16, 61, 156, 102, 53, 61, 62, 51, 16, 65, 156, 138, 56, 16, 46, 156, 69, 54, 83, 123, 68, 16, 72, 56, 46, 16, 56, 156, 25, 56, 46, 51, 16, 61, 156, 86, 56, 62, 61, 4, 0], "tags": [0, 4, 4, 1, 5, 5, 5, 5, 5, 5, 1, 24, 24, 1, 13, 13, 1, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 10, 1, 19, 19, 19, 1, 4, 4, 1, 5, 5, 5, 5, 5, 5, 1, 24, 24, 1, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 6, 0], "style_b64": "2lo4vipeLj66uMa9pvdWvqGDub7N9CS+lCaCvcynV77IRCQ+N7rFPbOdLb6FWgC+PzPfPuYDoT7T3ow+sA4PvWICMD3Kw26+Le6Jvbj/AL6Xmje+9sqMPpUzQ70PyNE9ZMI7Ph+CCT6It5W+WfhUvbo14rs4hmA9ex6cPq6DQj6tnAW+5SyJvaRVaz2Q520+nNFhvotw0z1IvFM9AME/veSnUD1Ais07FNocvQa/gj4CRVG9qGlKvtq8Q74wscI9ARmdPd6Jhj7SHbK9qr9mvZNdnj6P9AY+/bb6vT1VD74kaDQ+vqiwvS2e1b0aKkW+HOzGPdmyvL1Ip4a8ZNRnPQ6LkD5frU6+JNA4PrTmCD5xvYA+F8qivYhNW71IvIi+1sHhPSWGFr5ZE/w8b7itvniRy73CTdA+BhGYPm7Ibzy52wc+lnFbPnJu971+Gbs++83vPWyQsD5U5h2+SsWFviXM3b7uu1U7DCpFuzIVVL4GQ8k9ta+NPXPbqb0UwgM9gvggPQKqKD5FLOA9s84pPY7bAb6dKam++qGPPdKHxzyuaWO9J7jwPZsshL1Otts+dyEePqji0T0dGhw+6u/KPWY4gD00uVO7bwabvkPN9D3H8ti9DOYHvgRogz39ZYK79Bjzvdg6pj4lOiu9os09PmMe5bz3qo+9PJgXve6Agb7SSxK+Ze+IPhBB/r2+px8+flFXvndIPL4Cj0g+rYS8PCF+Dr6um1y+0mGcPaDCJr6lVFU+zJaxPf0Hk7xovBQ9yr8yvgATqT7C7YA9EZPPPbtzJz5HOnU9nNv0PYL35T0I2hi+kFdVvcj9Sr6a4uq9gF+gvBOIa7zGpcc9xiYQvRRRcj1IgUw9Fiv2PAEtmz5CmG4+GPjFvcweND7ElsG9k15Mvu189b1wyWo+OJGJPnx/xb5fpms9b+smvu7av75m1yq+biQIPqRBLz7LqqC+1KCFPtBPzj06HyS9HQlDvrIHhj7CLsm+0iA1PgH/+L3t9f48V5aDvuqC+bzseQS+sdzDvKiycz4BCWs+EcK9vcoXLD4gv8+8UP2fvS7pBT5B94y9L2KUvopR6rxRQLi9uWLJPe4hzj3ON7i8aHZBvfgSIr4FEqs9zBY9Pp99RL0QAYa8iUJzPkh2Er2j3D++2jh4vXAbJr7mjw2+puOtPuruGD6pIEg+vPRevoRsrL3MLOu9eoQIPXxtFz7ugvi9/YKhvbYXQT1Wio8+Gt0pPmYAkL6lpaY9qX6vvIAaRL5LS0i9ZpKOvZRcPD7AUR8+SLEwvkvWcz50kW++lgF/vZKefL53FjC+rRdLvqJ0uD7LUkG+iWVXvq5Htr479VY9w7VPvhHPF77tmyE+HU6DPg=="}], "am_fenrir": [{"ids": [0, 81, 83, 16, 55, 156, 51, 36, 102, 112, 16, 102, 68, 16, 72, 62, 16, 119, 123, 156, 51, 2, 119, 156, 87, 123, 36, 51, 3, 16, 72, 56, 46, 16, 81, 83, 16, 62, 156, 31, 36, 42, 54, 16, 102, 68, 16, 61, 156, 102, 53, 61, 62, 51, 16, 65, 156, 138, 56, 16, 46, 156, 69, 54, 83, 123, 68, 16, 72, 56, 46, 16, 56, 156, 25, 56, 46, 51, 16, 61, 156, 86, 56, 62, 61, 4, 0], "tags": [0, 4, 4, 1, 5, 5, 5, 5, 5, 5, 1, 24, 24, 1, 13, 13, 1, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 10, 1, 19, 19, 19, 1, 4, 4, 1, 5, 5, 5, 5, 5, 5, 1, 24, 24, 1, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 6, 0], "style_b64": "M/g7vNb2fD5kIAw9HR8Nvddamb4DxSM+mkxfvRhWwb1EqTy+jpYoPYJj6T2gRHS8/1SUPqkBoz2LZb4901AtvZGq57yfC5M8aPW3PUJtzL16F6y+zLYpveH+i74QjVI+gHlrvQtWIL5KpCK+qrXNPamYl71IQ+A9YWWoPmWwWL0rUEK9NZMavDNtYj0KL2c+LZ1ovnKQcL4u6h+9Uf2kvTjxnjwvnEU+6J7IPQW9IT6m8p2+HnhHvtOPFT4FBlQ+TeiFPG40dz6y0TU+vlLVPNLV1j1rFPo9i8krvSaueL0m5EM+iKWgviq1/b0JB809NqajPjFvzL1ZG3W+FduZvVA2/zycWh6+EhzvPajNKj6PPxY+lCVuPL2MLL63dYO+r4cgPrvf1L2dLRC+ChysvBiyQz1CRoA9szcWPdQMK77ePdo9E5gIPqGeZb3OpXc+AcWoPUB3pb0O9fq8bDEovnJY775ytNY9iSDfPsoj5LyUERK+HUskPqP2yr3EyQK9et0JvqDeK72uPkq+gJAGvndjF77WE3k9pjXWPOSRkj18M6u9pkqmvTy2NL740Hc+w3iGvDdS2L1pQA4+kNalPTzIGD4muqK9TrZ/vqjF1D3Qa2i+wd0+vAaOFr7OPyI+9mQKO4IXTD4qz/u9wfyfvQopf73W34K+SduQvTRmVL0SGgy9nlMbPs5fB75NMzw+dtyuvqATDz4ObpW949+YvbIM4710+ju8qcOyvUKpLr6oCR0++KrBPFxlwj2kJLE8BsqHPEouwT2g+nE+TSoAvd+QST4fxwG+sh9DvapOCj7A+vS7iiJkvfozH709dH68GAKnPZ6jaT5d2Oc8CuXQvIKZUb7iGSA+aIaOvpVZfj6Y1p47pIeCvYToVj433l4+art7vfSMJT45E4c9JDfyPULap74CtI09c2nyPSTfg763mky+GIWjPXWfGT7rkSa+k/2UvfOlFD0QMUQ9WCDgPeyxqj5eFj++gbSDvtjraz3FuAs+MvPkO2x10T3vq8W9w7BzPhJokj4+VQk+DhKcvL5yCTzPXyy9qXmSvZFUlDzj9gg+kwSVvoeweT3iNkG96cIOvoY8/D08e049sJO9vBewgL3ybsc9NOOUPWkKkT1meXy+wD+bPj/V9bxqZBU9TGg7vvtiP744E9I7cKAGPro/nD6A0F0+YuFUvSK5Ub49UIG9yCZcPKZmaT0EdeC9ZByKvmy6kD6KvhM9nM+bvW/8qb62OAo+dYG5vGiMd75f1Bm8lHwsvnRBdT5I3qq93JUNvlNjUz6BAp+9TVL4vde9Y77l/Qq+9EIkvkwaWD6glEi6uhE7vu4QVT3xdUQ9AkUPvuayej0oYj8+QBsXPg=="}], "bf_emma": [{"ids": [0, 81, 83, 16, 55, 156, 51, 158, 62, 102, 112, 16, 102, 68, 16, 43, 62, 16, 119, 123, 156, 51, 158, 2, 119, 156, 87, 158, 62, 51, 3, 16, 43, 56, 46, 16, 81, 83, 16, 62, 156, 33, 62, 42, 54, 16, 102, 68, 16, 61, 156, 102, 53, 61, 62, 51, 16, 65, 156, 138, 56, 16, 46, 156, 71, 54, 83, 68, 16, 43, 56, 46, 16, 56, 156, 25, 56, 62, 51, 16, 61, 156, 86, 56, 62, 61, 4, 0], "tags": [0, 4, 4, 1, 5, 5, 5, 5, 5, 5, 5, 1, 24, 24, 1, 13, 13, 1, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 10, 1, 19, 19, 19, 1, 4, 4, 1, 5, 5, 5, 5, 5, 5, 1, 24, 24, 1, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 6, 0], "style_b64": "QZszvrpENT7nrqS9xGsPvczQp700KfA8iTMAvTcIA76uzAm+WtLIPb9DUb1s2748N1u1PWPbLj4SZGs+nDO0vlJDLL23C1W+fKrNPHMLTL4SLFK+5J3FOxEiqL284aE9YrNtO7qI4T19hxm+QiABPiYRJD58qx0+7huQPo1tAb4uWAY9C9aaPc3v6b3S6M46eGAjvqXmjD0nKSQ+O8mkPb7bvzwKj1S8AEoEvv9Cej5vXLy9sfgcvjvjHT0nDeI902aQPkT4/D3Qk5Y8MVkLvt0Z7D3uj0s+aIaWPHiORj7gEhk+F8hxvQITbb5mxcE9TBXIPi1zI70fJHS+uFQJvgCWkj4c6QC+LkgaPuOhOD490R49ym2fvWeZy7xduRg9uf5LPaYkujy0oom9gmXEvdjs372eKVy+qtoSPutTXb5u5AE+kKyZvFS0yTsXYaw9JFNGPuAytT1G/cm9jrAbvpphl75hoNS9t0SRvVBcd71YAnu+rOjJPSp27DyWtam9ynzfvYPxL71m8wy+FeuruoWR272OxgI9I0Dju61kw739D8U9BkNqPm6Ntz3/5wQ+DUmxPhRidr03LOi88NrsPXSh5z2Ck1O+EJL0vXREhT5s3Ru+2x02vhqJ873DRqw+pieCvcvsRT5uA9C7tC9HPQYE9r00iKy92jdfPrXin75CuhI9pqn/PQHokz3Ao+U98tjIvb8FXT4jpPy7HfqfPIEpi76NZhk9wO4jvlhDqD1Sy+E9/mYRvkFK37xPlLS85On0vbts5jy6uQU+TiQWvpBlZ7qPeZS9BEQpPufklj2ij/08vK0SvT+lzbzJPUG+xDH5vVj+ej52Siw9DEsDvuzShb3jdhM+bt2CvsDlEj1AVU4+89+yPWAz9j0oGDO96H4ePawW2z0kV+m9dgKbPpjcqb60RWq9cpWUvQA0u76LGwm+YbqtPGweFz62DaG+WbOsPT5YgT1fre09+ccpvu6zjT641kC+hhspvtU3GLxnbQ8+DIQNvrmgCL5D66U9nAlaPdJMpT43j8U8gqmePVSblD20Hy69G/qnPRAcir0mp54+bnm8vmr1kL5eHKc8wkvcPWBhMr62miU+vDE8vkFDa754fCY+rE0iPpUeNz30rGm+Tr7JPV1O5LzyuxW+F/cGvjCL0r3gDX69EnUCvCg3Tj7YSxA+audTvvDqmr2a2EW+72YjPU8H3L1uFrG9ZF2YvXvEFT6Irjg9APF/u8QkJ77Cn7E+rCUrPizGi74zKSc+Q81Lvh0NHT01vDE+dh1evicTWz6Pgz8+yqBHPmQ/Lb7slaa95Lhevme4oD4DJVC8QXNjvkD0Kr73yKA9ZUwUvRjvS74yunc+QfWtvQ=="}], "bm_george": [{"ids": [0, 81, 83, 16, 55, 156, 51, 158, 62, 102, 112, 16, 102, 68, 16, 43, 62, 16, 119, 123, 156, 51, 158, 2, 119, 156, 87, 158, 62, 51, 3, 16, 43, 56, 46, 16, 81, 83, 16, 62, 156, 33, 62, 42, 54, 16, 102, 68, 16, 61, 156, 102, 53, 61, 62, 51, 16, 65, 156, 138, 56, 16, 46, 156, 71, 54, 83, 68, 16, 43, 56, 46, 16, 56, 156, 25, 56, 62, 51, 16, 61, 156, 86, 56, 62, 61, 4, 0], "tags": [0, 4, 4, 1, 5, 5, 5, 5, 5, 5, 5, 1, 24, 24, 1, 13, 13, 1, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 10, 1, 19, 19, 19, 1, 4, 4, 1, 5, 5, 5, 5, 5, 5, 1, 24, 24, 1, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 6, 0], "style_b64": "Gf5vvhVmiT0rjKe+AvqYPvVXp74ODbY+iREhPfwQZb4b3c8+0BFqPjPVeb48kbi+ssfcPuHT/z66BYs+7dAQvfgAWb2rAyC+OnZdPkcZkb5GO6c96N1ePthMCT5eQOU9RMoXPkKCijr2B7u93sWRPehh7j0EZ9c+ojLDPusWcj6eGl8+ksO4PeUoIr3g34a+fnOHPUh8CT38DRW+GJQRPTozQb6iJUE+rl12vlYblzq4oHq+WAVXvuZlez6nhWu76WuoviLT/zwu+oM9uQS4vgxhUDzOPVA+30P7PappoL21WoA+lXCaPU9SML2WJ6o+zQagvCd1UT0Xs8u+q903vqq8pz3GGWi+kAGyvEedAD4e/5U9bIs7vh4wfr4Ks9y9UYI6PpJYr72ux42+XELdPbIdtj5ARnW8Fu0cvauJF75XOgU/dHmoPkKWDL+Xgp0+EFyYPVDcxD6i4Ia+9OhdvpryDD4K9348htu/vY/5Pb61j4k8qxvIvWE++b2S1rC8SjBHPiZZgrswFRA+17GrvcqfKb32GJK+MIwCvjbtgr3/GFU+lpU4Prpwiz5opW2+ImfjvW5wqj7R8wg9vuGqPr53jz27gaw+U4DKveJgCj7trLG+vkGAvrBrMb0UqSQ9tjmJPWHRyD60+fW9b2bUPnYrKr68ZvG9zssfPjaCj75YVjy9fhzVPbx/773c63U+TmGDvvJZsLpSjTM+N+2uvdJ0Zr7SGAw+0esavdhkaL4BuuA+zf2uPa7W0L1/H5g8mHAhvTXAKL4dxig+0M7Ivdtffj53L729UDPBvZismL2QzaW851MHPF83Jr1I6ws9VRRwvr/NXT4SRze92DeWOzZ8yz37VgS+vnD/PIqQEL2mRxc+SVw2PvwMOT56LV49XnExvlrwIT6UXk6+uzcMPZ1Gar5WZ4O9iuUkvrLJyL4cySy+asa4PRTSnTykt9W+mEy1vLQeoj3Ixng9DZEjvsor/j70FWC+yuH2PI4+eT1eeV89SzfKvr6Dxz4TPhm+lj+lPrqevD4gYEI+ci2GPEIMRr0jhSQ9PFevvUM0Br4C8aE9mTVGvj+ATL3mxnO8Fp4vPoygbbx6bFg9StChPGTHv71fY7Q9X3U6vWEErz7i0ce9dFvJPWFN9D2TTUS+k7TEPYSkHr2UMy++p2kYPpO0ij7sPnE+lTQ0vifkRb1+lba9ZKqqO0LMyr1icfw9cRdbvgWHzz4P8RE+1RYtPaUNgL6gfR69jBkKPWlZfL5NCv49Otikvj+iOj5Gq7a9ovS5PCqiuj36CSe+F6XiPE8eib7anmi+bWjZveE8+T4Kcae90Rntu4cpITyJ2Qm8ciWLvTRJwb074Sk+TMllPA=="}]}}], "voices": ["af_heart", "af_bella", "am_michael", "am_fenrir", "bf_emma", "bm_george"]};
+</script>
+
+<script>
+const HF = 'https://huggingface.co/drmhse/nano-edge-tts-standalone/resolve/main/';
+const MODEL_URLS = {
+  text_encoder: HF + 'onnx/text_encoder.onnx',
+  text_frames: HF + 'onnx/text_frames.onnx',
+  decoder: HF + 'onnx/decoder.onnx',
+};
+const SR = 24000;
+const SAMPLES = ['af_heart', 'af_bella', 'am_michael', 'am_fenrir', 'bf_emma', 'bm_george'];
+const sessions = {};
+let audioCtx = null;
+
+const $ = (id) => document.getElementById(id);
+function setPill(text, cls) {
+  $('pillText').textContent = text;
+  $('pill').className = 'pill' + (cls ? ' ' + cls : '');
+}
+function b64ToF32(b64) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Float32Array(bytes.buffer);
+}
+// Seeded PRNG (mulberry32) + Box-Muller: breath noise, seed 0 (same seed as the Python reference).
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function gaussianNoise(L, seed) {
+  const rnd = mulberry32(seed);
+  const out = new Float32Array(L);
+  let i = 0;
+  while (i < L) {
+    const u1 = Math.max(rnd(), 1e-12), u2 = rnd();
+    const r = Math.sqrt(-2 * Math.log(u1)), th = 2 * Math.PI * u2;
+    out[i++] = r * Math.cos(th);
+    if (i < L) out[i++] = r * Math.sin(th);
+  }
+  return out;
+}
+// Slow random curve (the creak curve): white noise through a one-pole low-pass at
+// ~25 Hz, two passes, rescaled to the Python curve's scale (std ~0.045). Seed 1.
+function creakJitter(L, seed) {
+  // One white-noise draw, low-passed twice; then rescale to std 0.045.
+  const rnd = mulberry32(seed);
+  const w = new Float32Array(L);
+  for (let i = 0; i < L; i++) w[i] = rnd() * 2 - 1;
+  const alpha = 1 - Math.exp(-2 * Math.PI * 25 / SR);
+  const out = new Float32Array(L);
+  let y = 0;
+  for (let p = 0; p < 2; p++) {
+    y = 0;
+    for (let i = 0; i < L; i++) { y += alpha * (w[i] - y); out[i] = y; }
+    w.set(out);
+  }
+  let mean = 0; for (let i = 0; i < L; i++) mean += out[i];
+  mean /= L;
+  let v = 0; for (let i = 0; i < L; i++) v += (out[i] - mean) * (out[i] - mean);
+  const std = Math.sqrt(v / L) || 1;
+  const scale = 0.045 / std;
+  for (let i = 0; i < L; i++) out[i] = (out[i] - mean) * scale;
+  return out;
+}
+
+async function loadModels() {
+  if (typeof ort === 'undefined') throw new Error('onnxruntime-web failed to load from the CDN.');
+  ort.env.wasm.numThreads = 1; // one CPU thread, matching the author's speed claim
+  $('loadBtn').disabled = true;
+  for (const k of ['text_encoder', 'text_frames', 'decoder']) {
+    $('loadStatus').textContent = 'Loading ' + k + ' …';
+    setPill('Loading ' + k + '…', '');
+    sessions[k] = await ort.InferenceSession.create(MODEL_URLS[k], { executionProviders: ['wasm'] });
+  }
+  $('loadStatus').textContent = 'Ready — all three ONNX graphs loaded (CPU/WASM, 1 thread).';
+  setPill('Ready · nano-edge-tts v2.3 · CPU/WASM', 'ready');
+  document.querySelectorAll('.synth-btn').forEach((b) => { b.disabled = false; });
+}
+
+function synthChunk(ids, tags, style) {
+  const n = ids.length;
+  const styleT = new ort.Tensor('float32', style, [1, 256]);
+  return sessions.text_encoder.run({
+    ids: new ort.Tensor('int64', BigInt64Array.from(ids.map((x) => BigInt(x))), [1, n]),
+    tags: new ort.Tensor('int64', BigInt64Array.from(tags.map((x) => BigInt(x))), [1, n]),
+    style: styleT,
+    speed: new ort.Tensor('float32', new Float32Array([1.0]), [1]),
+  }).then((enc) => {
+    let T = 0;
+    for (const d of enc.dur.data) T += Number(d);
+    return sessions.text_frames.run({
+      hidden: enc.hidden, feat: enc.feat, dur: enc.dur, style: styleT,
+      frames: new ort.Tensor('float32', new Float32Array(T), [T]),
+    });
+  }).then((fr) => {
+    const L = fr.f0.dims[1] * 300;
+    return sessions.decoder.run({
+      asr: fr.asr, f0: fr.f0, energy: fr.energy, style: styleT,
+      noise: new ort.Tensor('float32', gaussianNoise(L, 0), [1, L]),
+      jitter: new ort.Tensor('float32', creakJitter(L, 1), [1, L]),
+    });
+  }).then((dec) => dec.audio.data);
+}
+
+function wavBlob(samples) {
+  const n = samples.length;
+  const buf = new ArrayBuffer(44 + n * 2);
+  const v = new DataView(buf);
+  const wstr = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  wstr(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); wstr(8, 'WAVE');
+  wstr(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true);
+  v.setUint16(22, 1, true); v.setUint32(24, SR, true); v.setUint32(28, SR * 2, true);
+  v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  wstr(36, 'data'); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) {
+    const s = Math.max(-1, Math.min(1, samples[i]));
+    v.setInt16(44 + i * 2, s < 0 ? s * 32768 : s * 32767, true);
+  }
+  return new Blob([buf], { type: 'audio/wav' });
+}
+
+function playSamples(samples) {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  const buf = audioCtx.createBuffer(1, samples.length, SR);
+  buf.copyToChannel(samples, 0);
+  const src = audioCtx.createBufferSource();
+  src.buffer = buf;
+  src.connect(audioCtx.destination);
+  src.start();
+}
+
+function buildSentences() {
+  const host = $('sentences');
+  PRECOMPUTED.sentences.forEach((s, i) => {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML =
+      '<p class="sentence">' + (i + 1) + '. “' + s.text.replace(/&/g, '&amp;').replace(/</g, '&lt;') + '”</p>' +
+      '<div class="btnrow">' +
+      '<button class="btn synth-btn" data-sid="' + s.id + '" disabled>Synthesize</button>' +
+      '<button class="btn ghost play-btn" data-sid="' + s.id + '" disabled>Play</button>' +
+      '<button class="btn ghost dl-btn" data-sid="' + s.id + '" disabled>Download WAV</button>' +
+      '</div>' +
+      '<p class="timing" id="timing-' + s.id + '">Not synthesised yet.</p>' +
+      '<p class="err" id="err-' + s.id + '"></p>';
+    host.appendChild(card);
+  });
+  host.addEventListener('click', async (e) => {
+    const btn = e.target.closest('button');
+    if (!btn || btn.disabled) return;
+    const sid = btn.dataset.sid;
+    const sent = PRECOMPUTED.sentences.find((x) => x.id === sid);
+    const voice = $('voice').value;
+    const chunks = sent.by_voice[voice];
+    if (btn.classList.contains('synth-btn')) {
+      $('err-' + sid).textContent = '';
+      btn.disabled = true;
+      btn.textContent = 'Synthesising…';
+      const t0 = performance.now();
+      try {
+        const parts = [];
+        let firstMs = null;
+        for (const c of chunks) {
+          const style = b64ToF32(c.style_b64);
+          const audio = await synthChunk(c.ids, c.tags, style);
+          if (firstMs === null) firstMs = performance.now() - t0;
+          parts.push(audio);
+        }
+        const totalMs = performance.now() - t0;
+        const total = parts.reduce((a, p) => a + p.length, 0);
+        const out = new Float32Array(total);
+        let o = 0;
+        for (const p of parts) { out.set(p, o); o += p.length; }
+        cardAudio[sid] = out;
+        const secs = total / SR;
+        $('timing-' + sid).innerHTML =
+          'Voice <b>' + voice + '</b> · time to first audio <b>' + Math.round(firstMs) + ' ms</b> · ' +
+          'total render <b>' + Math.round(totalMs) + ' ms</b> · audio <b>' + secs.toFixed(2) + ' s</b> · ' +
+          'real-time factor <b>' + (totalMs / 1000 / secs).toFixed(4) + '</b> (lower is faster; author claims 0.0045 on Apple silicon)';
+        cardAudio[sid + '_voice'] = voice;
+        btn.closest('.card').querySelector('.play-btn').disabled = false;
+        btn.closest('.card').querySelector('.dl-btn').disabled = false;
+      } catch (err) {
+        $('err-' + sid).textContent = 'Synthesis failed: ' + (err && err.message ? err.message : err);
+        setPill('Synthesis error', 'error');
+      }
+      btn.disabled = false;
+      btn.textContent = 'Synthesize';
+    } else if (btn.classList.contains('play-btn')) {
+      if (cardAudio[sid]) playSamples(cardAudio[sid]);
+    } else if (btn.classList.contains('dl-btn')) {
+      if (cardAudio[sid]) {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(wavBlob(cardAudio[sid]));
+        a.download = 'nano-edge-tts_' + sid + '_' + (cardAudio[sid + '_voice'] || 'voice') + '.wav';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      }
+    }
+  });
+}
+const cardAudio = {};
+
+function buildRefs() {
+  const host = $('refs');
+  SAMPLES.forEach((v) => {
+    const row = document.createElement('div');
+    row.className = 'voicerow';
+    row.innerHTML =
+      '<span class="vname">' + v + '</span>' +
+      '<span class="tag">nano</span>' +
+      '<audio controls preload="none" src="' + HF + 'samples/' + v + '_nano.wav"></audio>' +
+      '<span class="tag">Kokoro</span>' +
+      '<audio controls preload="none" src="' + HF + 'samples/' + v + '_kokoro.wav"></audio>';
+    host.appendChild(row);
+  });
+}
+
+$('loadBtn').addEventListener('click', () => {
+  loadModels().catch((err) => {
+    $('loadStatus').textContent = 'Load failed: ' + (err && err.message ? err.message : err);
+    setPill('Load failed', 'error');
+    $('loadBtn').disabled = false;
+  });
+});
+$('voice').addEventListener('change', () => {
+  document.querySelectorAll('.timing').forEach((el) => {
+    if (el.textContent.startsWith('Voice')) el.textContent = 'Voice changed — synthesise again for this voice.';
+  });
+  document.querySelectorAll('.play-btn, .dl-btn').forEach((b) => { b.disabled = true; });
+});
+
+buildSentences();
+buildRefs();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');
+</script>
+</body>
+</html>
