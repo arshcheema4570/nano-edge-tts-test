@@ -92,6 +92,7 @@
       <li><b>Breath noise and the creak curve are generated in-browser</b> with a seeded PRNG (seeds 0 and 1, same as the Python reference). Not numpy-bit-identical; it doesn't change the voice.</li>
       <li><b>The page does not download <code>voices.safetensors</code> (14.6 MB)</b> — only the 24 precomputed style rows (one per sentence × voice) are embedded.</li>
       <li><b>Models download fresh on every load (~17.8 MB from Hugging Face)</b> — nothing is cached except the app shell.</li>
+      <li><b>Fixed Dec 6:</b> the loader now downloads each model's <code>.onnx.data</code> weights file and passes it to ONNX Runtime as <code>externalData</code>. ONNX Runtime Web does not fetch external data on its own — the first version of this page didn't pass it, so loading failed with a bare number and synthesis stayed disabled.</li>
     </ul>
   </div>
 
@@ -140,6 +141,21 @@ const MODEL_URLS = {
   text_frames: HF + 'onnx/text_frames.onnx',
   decoder: HF + 'onnx/decoder.onnx',
 };
+// The weights live in sibling .onnx.data files. ONNX Runtime Web does NOT fetch
+// external data on its own: the session only sees the weights if they are passed
+// in as externalData (see loadModels). The first version of this page didn't do
+// that, so loading failed with a bare number and synthesis stayed disabled.
+const DATA_URLS = {
+  text_encoder: HF + 'onnx/text_encoder.onnx.data',
+  text_frames: HF + 'onnx/text_frames.onnx.data',
+  decoder: HF + 'onnx/decoder.onnx.data',
+};
+const DATA_FILES = [
+  { key: 'text_encoder', dataName: 'text_encoder.onnx.data' },
+  { key: 'text_frames', dataName: 'text_frames.onnx.data' },
+  { key: 'decoder', dataName: 'decoder.onnx.data' },
+];
+const TOTAL_BYTES = 17830651; // all three .onnx + .data files
 const SR = 24000;
 const SAMPLES = ['af_heart', 'af_bella', 'am_michael', 'am_fenrir', 'bf_emma', 'bm_george'];
 const sessions = {};
@@ -201,14 +217,56 @@ function creakJitter(L, seed) {
   return out;
 }
 
+async function fetchWithProgress(url, onProgress) {
+  // Fetch a binary file with a progress callback. Throws a plain-English error
+  // (with the byte counts) if the download fails or stops short.
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('download failed: ' + url + ' (HTTP ' + res.status + ')');
+  const total = parseInt(res.headers.get('Content-Length') || '0', 10);
+  if (!res.body || !total) return new Uint8Array(await res.arrayBuffer());
+  const reader = res.body.getReader();
+  const chunks = [];
+  let off = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    off += value.byteLength;
+    if (onProgress) onProgress(off, total);
+  }
+  if (off !== total) throw new Error('download incomplete: ' + url + ' (got ' + off + ' of ' + total + ' bytes)');
+  const out = new Uint8Array(total);
+  let p = 0;
+  for (const c of chunks) { out.set(c, p); p += c.byteLength; }
+  return out;
+}
+
 async function loadModels() {
   if (typeof ort === 'undefined') throw new Error('onnxruntime-web failed to load from the CDN.');
   ort.env.wasm.numThreads = 1; // one CPU thread, matching the author's speed claim
   $('loadBtn').disabled = true;
-  for (const k of ['text_encoder', 'text_frames', 'decoder']) {
-    $('loadStatus').textContent = 'Loading ' + k + ' …';
-    setPill('Loading ' + k + '…', '');
-    sessions[k] = await ort.InferenceSession.create(MODEL_URLS[k], { executionProviders: ['wasm'] });
+  let doneBytes = 0;
+  for (const f of DATA_FILES) {
+    try {
+      setPill('Downloading ' + f.key + '…', '');
+      const data = await fetchWithProgress(DATA_URLS[f.key], (got, tot) => {
+        $('loadStatus').textContent = 'Downloading ' + f.dataName + ' — ' + ((doneBytes + got) / 1048576).toFixed(1) + ' / ' + (TOTAL_BYTES / 1048576).toFixed(1) + ' MB';
+      });
+      doneBytes += data.byteLength;
+      $('loadStatus').textContent = 'Loading ' + f.key + ' into ONNX Runtime…';
+      setPill('Loading ' + f.key + '…', '');
+      sessions[f.key] = await ort.InferenceSession.create(MODEL_URLS[f.key], {
+        executionProviders: ['wasm'],
+        // Required: the weights live in the .onnx.data file, and the session
+        // cannot see them unless they are passed in here. Without this the
+        // create call fails with a bare number (a WASM heap offset) and no
+        // useful message. path must be the bare filename from the model.
+        externalData: [{ path: f.dataName, data }],
+      });
+    } catch (e) {
+      const msg = (e && e.message) ? e.message : String(e);
+      throw new Error(f.key + ': ' + msg);
+    }
   }
   $('loadStatus').textContent = 'Ready — all three ONNX graphs loaded (CPU/WASM, 1 thread).';
   setPill('Ready · nano-edge-tts v2.3 · CPU/WASM', 'ready');
